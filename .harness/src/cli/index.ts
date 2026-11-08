@@ -6,7 +6,6 @@ import { watch } from '../web/server';
 import { runWorker } from '../worker';
 import { cleanup } from './cleanup';
 import { address, agent, repoDir } from './common';
-import { evals, skillLoadedEvals } from './evals';
 import { approve, merge, revise, start } from './pipeline';
 import { design } from './design';
 import { plan } from './plan';
@@ -41,16 +40,6 @@ const usage = `Usage: flows <command>
   cleanup             stops all workflows, removes the worktrees and the merged agent/* branches
                       --forget: also deletes the finished workflows, so flows watch starts empty
                       (task lab/... does this before it switches labs)
-  skill-loaded-evals  checks whether the agent loads the skills that have a skill-loaded-evals.json,
-                      and lets the improve agent propose changes for the failing cases. The results go to
-                      .harness/evals/results/, and show in the Evals tab of flows watch
-  evals [task]        grades the setup as it is committed: runs every task in .harness/evals/tasks/ 3 times
-                      through the unattended pipeline, and grades each run with the task's hidden tests
-                      and criteria. The improve agent then proposes changes to the setup for the runs that
-                      weren't right the first time. --parallel <n>: n runs at the same time (default 3).
-                      --yes: start without asking about the cost. --stop: stops the running evals.
-                      --acceptance-feedback: a loop learns, by name, which hidden acceptance tests fail
-                      when it thinks a task is done (the results say so: not comparable with other evals runs)
 
 Set AGENT=copilot to use GitHub Copilot CLI, the default is Claude Code. In flows watch, the agent menu switches it for what you start next.`;
 
@@ -68,11 +57,7 @@ async function main(): Promise<number> {
       spec: { type: 'string' }, // design, plan
       runs: { type: 'string' }, // ralph
       detach: { type: 'boolean' }, // ralph
-      parallel: { type: 'string' }, // evals
-      yes: { type: 'boolean' }, // evals
-      stop: { type: 'boolean' }, // evals
       forget: { type: 'boolean' }, // cleanup
-      'acceptance-feedback': { type: 'boolean' }, // evals
       foreground: { type: 'boolean' }, // worker, from .devcontainer/flows-services.sh
       help: { type: 'boolean', short: 'h' },
     },
@@ -98,11 +83,6 @@ async function main(): Promise<number> {
     revise: (client) => revise(client, args[0], args[1]),
     merge,
     cleanup: (client) => cleanup(client, !!flags.forget),
-    'skill-loaded-evals': skillLoadedEvals,
-    evals: (client) => {
-      const evalsFlags = { parallel: numberOf(flags.parallel), yes: !!flags.yes, stop: !!flags.stop, acceptanceFeedback: !!flags['acceptance-feedback'] };
-      return evals(client, args[0], evalsFlags);
-    },
   };
   // The same commands under the name of their role or phase
   const aliases: Record<string, string> = { implement: 'ralph', pipeline: 'start', review: 'merge' };

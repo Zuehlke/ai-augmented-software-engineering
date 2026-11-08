@@ -1,9 +1,6 @@
 // What `flows watch` shows, worked out from a snapshot of Temporal and backlog/. No I/O here.
 import type { PipelineStatus, Task } from '../types/pipeline';
 import { BOXES, boxOf } from '../workflows/map';
-import type { EvalsReport, EvalsRun, EvalsStatus } from '../types/evals';
-import type { SkillLoadedEvalCase, SkillLoadedEvalReport, SkillLoadedEvalRun, SkillLoadedEvalsStatus } from '../types/skill-loaded-evals';
-import { asExpected } from '../types/skill-loaded-evals';
 
 // running: an agent works on it. you: it waits for a person. failed: it stopped with an error.
 // done: finished. stopped: finished without being done (out of runs, or stopped by `flows cleanup`).
@@ -31,7 +28,7 @@ export interface Pipeline {
   trouble?: string;
 }
 
-// Any other workflow, for example `plan`, or `evals` (Lab 13)
+// Any other workflow, for example `plan`
 export interface Other {
   workflowId: string;
   state: State;
@@ -41,22 +38,6 @@ export interface Other {
 
 export type { Task };
 
-// One run of the running evals while it works: where its pipeline is, and its Ralph loops
-export interface EvalsProgress {
-  task: string;
-  run: number;
-  state: EvalsStatus['runs'][number]['state'];
-  pipeline?: PipelineStatus; // from its `status` query while it runs, from its result once it's done
-  loops: { task: string; state: State; run?: number; judging?: boolean; costUsd?: number | null }[];
-}
-
-// The evals that runs right now, `flows evals`
-export interface RunningEvals {
-  workflowId: string;
-  status?: EvalsStatus;
-  runs: EvalsProgress[]; // the ones that work right now
-}
-
 export interface Snapshot {
   temporal: boolean;
   worker: boolean;
@@ -65,215 +46,10 @@ export interface Snapshot {
   others: Other[];
   backlog: Task[];
   log: string[];
-  evalReports: EvalsReport[]; // every evals that finished, the oldest first, from .harness/evals/results/
-  evals?: RunningEvals;
-  skillReports: SkillLoadedEvalReport[]; // every skill-loaded evals that finished, the oldest first, from .harness/evals/results/
-  skillLoadedEvals?: RunningSkillLoadedEvals;
-  withoutEvals?: boolean; // the branch has no .harness/evals/ yet, as before Lab 13: no Evals tab
-}
-
-// The skill-loaded evals that runs right now, `flows skill-loaded-evals`
-export interface RunningSkillLoadedEvals {
-  workflowId: string;
-  status?: SkillLoadedEvalsStatus;
-}
-
-// How an evals run's number compares with the evals before: within noise, or a real change. 5 tasks of 3 runs
-// are few: less than 3 runs for Quality, 1 task for Reliability, can be chance.
-export type Change = 'first' | 'noise' | 'better' | 'worse';
-
-// One column of the Evals tab's trend
-export interface TrendColumn {
-  report: EvalsReport;
-  label: string; // when it started, 10-16 17:45
-  commit: string; // the commit it graded, short
-  modelsChanged: boolean; // a role ran with another model than in the evals before
-  quality: Change;
-  reliability: Change;
-}
-
-function change(delta: number | undefined, noise: number): Change {
-  if (delta === undefined) return 'first';
-  if (Math.abs(delta) <= noise) return 'noise';
-  return delta > 0 ? 'better' : 'worse';
-}
-
-export function trend(evalReports: EvalsReport[]): TrendColumn[] {
-  const models = (r: EvalsReport) => JSON.stringify(Object.entries(r.models ?? {}).sort());
-  return evalReports.map((report, i) => {
-    const before = evalReports[i - 1];
-    return {
-      report,
-      label: labelOf(report.evalsId),
-      commit: report.commit.slice(0, 7),
-      modelsChanged: !!before && models(before) !== models(report),
-      quality: change(before && report.quality.accepted - before.quality.accepted, 2),
-      reliability: change(before && report.reliability.tasks - before.reliability.tasks, 1),
-    };
-  });
-}
-
-// When an evals run started, 10-16 17:45, from its id
-function labelOf(evalsId: string): string {
-  const [, month, day, hour, minute] = /^\d{4}(\d{2})(\d{2})-(\d{2})(\d{2})/.exec(evalsId) ?? [];
-  return month ? `${month}-${day} ${hour}:${minute}` : evalsId;
-}
-
-// One column of the trend for a skill-loaded evals: its cases that pass. A change of 1 case can be chance.
-export interface SkillTrendColumn {
-  report: SkillLoadedEvalReport;
-  label: string;
-  commit: string;
-  passing: Change;
-}
-
-export function passingCases(report: SkillLoadedEvalReport): number {
-  return report.results.filter((result) => result.pass).length;
-}
-
-export function skillTrend(skillReports: SkillLoadedEvalReport[]): SkillTrendColumn[] {
-  return skillReports.map((report, i) => {
-    const before = skillReports[i - 1];
-    return { report, label: labelOf(report.evalsId), commit: report.commit.slice(0, 7), passing: change(before && passingCases(report) - passingCases(before), 1) };
-  });
-}
-
-// The cases of a skill-loaded evals, per skill, as the Evals tab shows them: each run loaded the skill or not, and
-// whether that's what the case expects. A run that is null still runs. A case passes when 2 of its 3 runs do what
-// it expects, and fails when 2 don't; until then it has no verdict.
-export interface SkillCaseRow {
-  prompt: string;
-  loads: boolean;
-  runs: { text: 'loaded' | 'not loaded' | 'failed' | 'running'; ok?: boolean; failure?: string }[];
-  pass?: boolean;
-}
-
-export interface SkillGroup {
-  skill: string;
-  description?: string; // as it was checked
-  changed: boolean; // its SKILL.md had changes not committed
-  passing: number;
-  of: number;
-  cases: SkillCaseRow[];
-}
-
-export function skillGroups(
-  cases: (SkillLoadedEvalCase & { runs: (SkillLoadedEvalRun | null)[] })[],
-  descriptions: Record<string, string> = {},
-  uncommitted: string[] = [],
-): SkillGroup[] {
-  const groups = new Map<string, SkillGroup>();
-  for (const { skill, prompt, loads, runs } of cases) {
-    let group = groups.get(skill);
-    if (!group) {
-      group = { skill, description: descriptions[skill], changed: uncommitted.includes(`.agents/skills/${skill}/SKILL.md`), passing: 0, of: 0, cases: [] };
-      groups.set(skill, group);
-    }
-    const shown = runs.map((run): SkillCaseRow['runs'][number] => {
-      if (!run) return { text: 'running' };
-      if (run.loaded === undefined) return { text: 'failed', ok: false, failure: run.failure };
-      return { text: run.loaded ? 'loaded' : 'not loaded', ok: asExpected(run, loads) };
-    });
-    const right = shown.filter((run) => run.ok === true).length;
-    const wrong = shown.filter((run) => run.ok === false).length;
-    const pass = right >= 2 ? true : wrong >= 2 ? false : undefined;
-    group.cases.push({ prompt, loads, runs: shown, pass });
-    group.of++;
-    if (pass) group.passing++;
-  }
-  return [...groups.values()];
-}
-
-// Why an evals run wasn't accepted, from its reason: see grade in workflows/evals.ts
-export type NotAccepted = 'merged' | 'tests' | 'grader' | 'failed';
-
-export function notAccepted(run: EvalsRun): NotAccepted | undefined {
-  if (run.accepted) return undefined;
-  if (run.reason.startsWith('nothing was merged')) return 'merged';
-  if (run.reason.startsWith('the tests fail')) return 'tests';
-  if (/^the grad(er|ing judge) rejects/.test(run.reason)) return 'grader'; // older evals called the grader the grading judge
-  return 'failed';
-}
-
-// The first line of why a run wasn't accepted, without what notAccepted already says
-export function briefReason(run: EvalsRun): string {
-  const line = run.reason.split('\n')[0];
-  return line
-    .replace(/^nothing was merged: (the review approved no branch: )?([\w/.-]+: )?(REJECT,?\s*)?/, '')
-    .replace(/^the grad(er|ing judge) rejects it: /, '')
-    .replace(/^the tests fail with the hidden acceptance tests:?/, '')
-    .replace(/^it failed: /, '')
-    .trim();
-}
-
-// The runs of the latest evals, one row per task, the runs in order
-export function evalsGrid(report: EvalsReport | undefined): { task: string; runs: EvalsRun[] }[] {
-  if (!report) return [];
-  return report.tasks.map((task) => ({ task, runs: report.runs.filter((run) => run.task === task).sort((a, b) => a.run - b.run) }));
-}
-
-// The agent steps of the map, the columns of the evals' grid
-export const AGENT_STEPS = BOXES.filter((box) => box.who === 'agent').map((box) => box.role!);
-
-export interface Mark {
-  mark: 'ok' | 're' | 'fail' | 'na';
-  times: number; // how often a judge or a plain-code check sent it back
-  why: string[];
-}
-
-// What happened to an evals run at each agent step: ok, it passed the first time; re, a judge or a plain-code check
-// rejected it, then it passed; fail, the run stopped there; na, it never got there. The steps it got to are the
-// roles it paid for, or, without costs (Copilot), the step its pipeline got to. A run that failed without costs
-// only says that it failed: it shows at the first step.
-export function marks(run: EvalsRun): Mark[] {
-  const order = BOXES.map((box) => box.role);
-  const reachedByStep = run.step === 'failed' ? 1 : boxOf(run.step);
-  const reached = AGENT_STEPS.map((role) => (run.costByRole ? run.costByRole[role] !== undefined : order.indexOf(role) < reachedByStep));
-  const last = reached.lastIndexOf(true);
-  return AGENT_STEPS.map((role, i): Mark => {
-    const why = (run.rejectedBecause ?? []).filter((reason) => reason.startsWith(`${role}:`)).map((reason) => reason.slice(role.length + 1).trim());
-    if (!reached[i]) return { mark: 'na', times: 0, why };
-    if (run.step === 'failed' && i === last) return { mark: 'fail', times: why.length, why: why.length ? why : [run.reason] };
-    return { mark: why.length ? 're' : 'ok', times: why.length, why };
-  });
-}
-
-// The steps of an evals run, the bar under each run in the Evals tab: the pipeline's agent steps, its merge, the grading
-export const EVAL_STEPS = [...AGENT_STEPS.map((role) => BOXES.find((box) => box.role === role)!.name), 'Merge', 'Grade'];
-const MERGE = EVAL_STEPS.length - 2;
-const GRADE = EVAL_STEPS.length - 1;
-
-// Where a working evals run is: its step in EVAL_STEPS, and what it does there. At a checkpoint, which the evals
-// passes by itself, it is still at the agent step before it.
-export function evalsRunAt(p: EvalsProgress): { step: number; doing: string } {
-  if (p.state === 'grading' || p.pipeline?.step === 'done') return { step: GRADE, doing: 'the grader reads it' };
-  const status = p.pipeline;
-  if (!status) return { step: 0, doing: 'starting' };
-  const i = boxOf(status.step);
-  if (i >= BOXES.length) return { step: 0, doing: status.step };
-  if (BOXES[i].name === 'Merge') return { step: MERGE, doing: status.step };
-  const agent = BOXES.slice(0, i + 1).reverse().find((box) => box.who === 'agent')!;
-  const step = AGENT_STEPS.indexOf(agent.role!);
-  if (agent.role === 'implement') {
-    const working = p.loops.filter((loop) => loop.state === 'running').length;
-    return { step, doing: `${p.loops.length} ${p.loops.length === 1 ? 'task' : 'tasks'}, ${working} working` };
-  }
-  if (agent !== BOXES[i]) return { step, doing: 'passing its checkpoint' };
-  if (status.judging) return { step, doing: 'the judge checks it' };
-  return { step, doing: agent.runs ? `attempt ${status.run ?? 1} of ${agent.runs}` : 'working' };
-}
-
-// How a finished evals run went at each of EVAL_STEPS: the agent steps' marks, then whether it merged and was graded
-export function evalSteps(run: EvalsRun): Mark['mark'][] {
-  const agentMarks = marks(run).map((m) => m.mark);
-  const why = notAccepted(run);
-  if (why === 'failed') return [...agentMarks, 'na', 'na'];
-  if (why === 'merged') return [...agentMarks, 'fail', 'na'];
-  return [...agentMarks, 'ok', run.accepted ? 'ok' : 'fail'];
 }
 
 // What waits for a person, in the order they should look at it
-export type Need =
+type Need =
   | { kind: 'approveSpecification'; workflowId: string }
   | { kind: 'approvePlan'; workflowId: string; tasks: string[] }
   | { kind: 'decideMerge'; workflowId: string; branches: string[]; verdicts: string[]; problem?: string }
@@ -293,15 +69,6 @@ function soFar(status: PipelineStatus | undefined, loops: (number | null | undef
 
 export function pipelineCost(s: Snapshot): number | null | undefined {
   return soFar(s.pipeline?.status, s.loops.filter((loop) => loop.workflowId.startsWith('pipeline-')).map((loop) => loop.costUsd));
-}
-
-// Where a run of the running evals is: its phase, and whether it waits for you
-export function progressOf(p: EvalsProgress): { phase: string; you: boolean } {
-  if (p.state === 'grading' || p.pipeline?.step === 'done') return { phase: 'grading', you: false };
-  const status = p.pipeline;
-  if (!status) return { phase: 'starting', you: false };
-  const you = status.step.startsWith('waiting for your') || p.loops.some((loop) => loop.state === 'you');
-  return { phase: status.step, you };
 }
 
 export function needs(s: Snapshot): Need[] {
@@ -350,10 +117,10 @@ export function describe(need: Need): string {
   }
 }
 
-export type StageState = 'done' | 'running' | 'you' | 'failed' | 'todo';
+type StageState = 'done' | 'running' | 'you' | 'failed' | 'todo';
 
 // A box of the pipeline map: its state, and what it says under its name
-export interface BoxState {
+interface BoxState {
   state: StageState;
   label: string;
 }

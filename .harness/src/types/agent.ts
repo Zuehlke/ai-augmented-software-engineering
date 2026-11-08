@@ -2,7 +2,7 @@
 import type { Agent, Model } from '../config';
 
 // write: the agent can change files and commit. read: the agent can only read files.
-export type Mode = 'write' | 'read';
+type Mode = 'write' | 'read';
 
 export interface AgentInput {
   repoDir: string; // your checkout: the sandbox profile comes from its .harness/

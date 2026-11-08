@@ -39,7 +39,7 @@ interface Decisions {
   merge?: boolean;
 }
 
-async function steps({ repoDir, agent, request, unattended, acceptance }: PipelineInput, status: PipelineStatus, decisions: Decisions): Promise<PipelineStatus> {
+async function steps({ repoDir, agent, request, unattended }: PipelineInput, status: PipelineStatus, decisions: Decisions): Promise<PipelineStatus> {
   // Everything it brings comes onto the branch you start it on
   const into = await currentBranch(repoDir);
   status.into = into;
@@ -141,12 +141,12 @@ async function steps({ repoDir, agent, request, unattended, acceptance }: Pipeli
 
   // implement: one Ralph loop per task, each in its own worktree, all at the same time, all from the same
   // commit. A loop that fails doesn't stop the others: only the finished tasks go on to review. The loops
-  // are named after the pipeline, pipeline-TASK-5, so pipelines that run at the same time, in the evals, don't collide.
+  // are named after the pipeline, pipeline-TASK-5, so pipelines that run at the same time don't collide.
   status.step = 'implementing';
   const base = await headCommit(repoDir);
   const loops = approved.map((task) => {
     const workflowId = `${workflowInfo().workflowId}-${task}`;
-    return executeChild(ralph, { workflowId, args: [{ repoDir, agent, task, base, unattended, acceptance }] });
+    return executeChild(ralph, { workflowId, args: [{ repoDir, agent, task, base, unattended }] });
   });
   const results = await Promise.allSettled(loops);
   const finished: string[] = [];

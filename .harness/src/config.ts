@@ -49,10 +49,6 @@ export const MODELS = {
   implement: 'sonnet',
   judge: 'opus',
   review: 'opus',
-  // The evals' grader decides whether a run would ship: at least as strong as the implement role it grades
-  grader: 'opus',
-  // Reads why the evals' runs were rejected and proposes changes to the setup, for you to make
-  improve: 'opus',
 } as const satisfies Record<string, Model>;
 
 export type Role = keyof typeof MODELS;
@@ -78,6 +74,3 @@ export const MAX_FAILURES = 3;
 
 // The most runs a Ralph loop takes, a backstop: `--runs` or one run in `flows watch` lowers it
 export const MAX_RUNS = 30;
-
-// How often each evals task runs: 3 runs, so a task can be reliable or not
-export const EVAL_RUNS = 3;

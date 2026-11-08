@@ -2,7 +2,7 @@
 // and the worker run in the background (`task flows:start`), this only looks at them every 1.5 seconds, and does
 // what you decide on the page. The parts:
 // - collect.ts reads Temporal, backlog/ and the worker's log into a snapshot
-// - view-model.ts works out what it means: the box states, what needs you, the evals' marks
+// - view-model.ts works out what it means: the box states, what needs you
 // - state.ts shapes it into the JSON the page draws, /api/state
 // - actions.ts checks and does what you decide on the page, /api/action
 // - public/: page.html, page.css, page.js, the page itself, no build step
@@ -11,10 +11,9 @@ import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { Client, Connection } from '@temporalio/client';
-import { listEvalsTasks } from '../activities/evals';
 import type { Agent } from '../config';
 import { branchOf, TASK_QUEUE } from '../config';
-import { staleWorker } from '../lib/worker-version';
+import { saveAgent } from '../lib/agent';
 import type { Repo, TaskView, Workflows } from './actions';
 import { actions, BadAction, parseAction } from './actions';
 import { collect } from './collect';
@@ -37,7 +36,7 @@ const FILES: Record<string, [string, string]> = {
 };
 
 // What the server needs, so the tests can give it fakes
-export interface Watch {
+interface Watch {
   state: () => PageState;
   task: (id: string) => TaskView | undefined;
   act: (body: string) => Promise<string>; // the POSTed action, as it came: act checks it
@@ -78,7 +77,6 @@ export function handler(watch: Watch): http.RequestListener {
 export async function watch(address: string, repoDir: string, agent: Agent): Promise<number> {
   let client = await connect(address);
   let snapshot: Snapshot = await collect(client, repoDir);
-  let evalTasks: string[] = [];
   let busy = false;
   const refresh = async () => {
     if (busy) return;
@@ -87,7 +85,6 @@ export async function watch(address: string, repoDir: string, agent: Agent): Pro
       client ??= await connect(address);
       const look = client;
       snapshot = look ? await look.withDeadline(Date.now() + DEADLINE, () => collect(look, repoDir)).catch(() => collect(undefined, repoDir)) : await collect(undefined, repoDir);
-      evalTasks = (await listEvalsTasks(repoDir).catch(() => [])).map((t) => t.id);
       if (!snapshot.temporal && client) {
         await client.connection.close().catch(() => {});
         client = undefined; // connect again next time, once Temporal is back
@@ -116,13 +113,11 @@ export async function watch(address: string, repoDir: string, agent: Agent): Pro
     mergeIntoYours: (branch) => mergeIntoYours(repoDir, branch),
     openDiff: (branch) => openDiff(repoDir, branch),
     hasBranch: (task) => git(repoDir, 'rev-parse', '--verify', '--quiet', branchOf(task)) !== undefined,
-    evalTasks: () => listEvalsTasks(repoDir),
-    staleWorker: () => staleWorker(repoDir),
   };
-  const page = actions(repoDir, () => snapshot, workflows, repo, agent);
+  const page = actions(repoDir, () => snapshot, workflows, repo, agent, saveAgent);
 
   const server = http.createServer(handler({
-    state: () => pageState(snapshot, git(repoDir, 'rev-parse', '--abbrev-ref', 'HEAD'), page.agent(), evalTasks),
+    state: () => pageState(snapshot, git(repoDir, 'rev-parse', '--abbrev-ref', 'HEAD'), page.agent()),
     task: page.task,
     act: (body) => page.act(parseAction(body)),
   }));

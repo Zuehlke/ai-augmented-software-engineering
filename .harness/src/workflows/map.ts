@@ -12,7 +12,7 @@ export const STAGES = [
   { name: 'Review', handoff: 'your branch' },
 ] as const;
 
-export interface Box {
+interface Box {
   stage: number; // in STAGES
   name: string;
   who: 'agent' | 'you' | 'code';

@@ -10,20 +10,18 @@
 <body>
 <div class="app">
   <header>
-    <div role="tablist" class="tabs">
-      <button type="button" role="tab" class="tab" data-tab="pipeline">Pipeline</button>
-      <button type="button" role="tab" class="tab" data-tab="evals" id="evalsTab" hidden>Evals</button>
-    </div>
+    <h1>Pipeline</h1>
     <div class="right">
       <span id="branch"></span>
       <span data-cmd="task flows:start" data-note="Starts Temporal and the worker in the background"><span class="dot" id="temporalDot"></span><span id="temporalText">Temporal</span></span>
       <span data-cmd="flows logs" data-note="The worker runs the workflows. Its output, the agents' too"><span class="dot" id="workerDot"></span><span id="workerText">Worker</span></span>
       <span class="segmented" role="group" aria-label="Agent for what you start next"><span>Agent</span><span class="options"><button type="button" data-agent="claude">Claude</button><button type="button" data-agent="copilot">Copilot</button></span></span>
+      <span class="segmented" role="group" aria-label="Theme"><span>Theme</span><span class="options"><button type="button" data-theme-choice="system">System</button><button type="button" data-theme-choice="dark">Dark</button><button type="button" data-theme-choice="light">Light</button></span></span>
     </div>
   </header>
   <main>
     <div class="needs" id="needs" aria-live="polite"></div>
-    <section id="pipelineView" role="tabpanel">
+    <section id="pipelineView">
       <div class="scroll"><div class="map" id="map"></div></div>
       <div class="cost" id="cost"></div>
       <div class="lower">
@@ -31,7 +29,6 @@
         <div class="lbl">Output<small>flows logs</small></div><div class="log" id="log" tabindex="0" data-cmd="flows logs" data-note="The worker's output, the agents' included"></div>
       </div>
     </section>
-    <section id="evalsView" role="tabpanel" hidden></section>
   </main>
 </div>
 <dialog id="dialog"></dialog>

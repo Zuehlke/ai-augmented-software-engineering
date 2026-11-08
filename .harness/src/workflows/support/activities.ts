@@ -5,7 +5,7 @@ import type * as activities from '../../activities';
 
 // An agent run takes minutes. It heartbeats every 10 seconds, so when the worker dies, Temporal
 // notices after 1 minute (heartbeatTimeout) instead of 45, and runs it again on the next worker.
-export const { runAgent, loadsSkill } = proxyActivities<typeof activities>({
+export const { runAgent } = proxyActivities<typeof activities>({
   startToCloseTimeout: '45 minutes',
   heartbeatTimeout: '1 minute',
   retry: { maximumAttempts: 3, initialInterval: '30 seconds' },
@@ -33,18 +33,6 @@ export const {
   requireCommitted,
   branchDiffs,
   mergeBranch,
-  listSkillLoadedEvalCases,
-  listEvalsTasks,
-  describeSetup,
-  prepareRun,
-  acceptRun,
-  failingHiddenTests,
-  gradeInput,
-  removeCopy,
-  writeRun,
-  writeReport,
-  describeSkillSetup,
-  writeSkillReport,
 } = proxyActivities<typeof activities>({
   startToCloseTimeout: '20 minutes',
   heartbeatTimeout: '1 minute',

@@ -64,14 +64,6 @@ export interface RalphInput {
   // branch, or goes on with agent/<task> if an earlier run left it.
   base?: string;
   unattended?: boolean; // the judge's questions go back to the agent, nobody answers them
-  acceptance?: Acceptance; // the evals run's acceptance feedback, off by default
-}
-
-// The evals' hidden acceptance tests of a task, which a loop can run on a finished task: it only learns the
-// names of the ones that fail. `repoDir` is the checkout the evals runs from, where the tests are.
-export interface Acceptance {
-  repoDir: string;
-  task: string;
 }
 
 export interface RalphStatus extends PhaseStatus {
@@ -88,10 +80,9 @@ export interface PipelineInput {
   agent: Agent;
   // The feature request, as you typed it after `flows start`
   request: string;
-  // Nobody watches, for example in the evals: it implements every ready task, merges what the review
-  // approved, and the judges' questions go back to the agents instead of waiting for an answer
+  // Nobody watches: it implements every ready task, merges what the review approved, and the judges'
+  // questions go back to the agents instead of waiting for an answer
   unattended?: boolean;
-  acceptance?: Acceptance;
 }
 
 export type PipelineStep =

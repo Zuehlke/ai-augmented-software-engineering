@@ -1,3 +1,5 @@
 # What a run leaves for the next one, not part of the work: feedback.md, test-output.txt
 run/
 node_modules/
+# The agent you picked in flows watch, for the next commands: claude or copilot
+agent

@@ -5,7 +5,7 @@ import type { AgentRun } from '../../types/agent';
 import { failureMessage } from './failure';
 
 // A cost added to a sum: no sum yet counts as 0. Once one cost is unknown (null, or not reported), the sum is too.
-export function addCost(sum: number | null | undefined, cost: number | null | undefined): number | null {
+function addCost(sum: number | null | undefined, cost: number | null | undefined): number | null {
   return sum === null || cost === null || cost === undefined ? null : (sum ?? 0) + cost;
 }
 
@@ -43,7 +43,7 @@ export function usageOnly({ costUsd, costByRole, rejections, rejectedBecause, mo
 }
 
 // Runs a workflow's work. If it fails, the failure keeps what the runs cost so far, so a parent that
-// counts its children's cost, the pipeline or the evals, still counts it. A cancel stays a cancel.
+// counts its children's cost, the pipeline, still counts it. A cancel stays a cancel.
 export async function keepingUsage<T>(usage: Usage, work: () => Promise<T>): Promise<T> {
   try {
     return await work();

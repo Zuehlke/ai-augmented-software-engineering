@@ -4,7 +4,6 @@ import { Context } from '@temporalio/activity';
 import { ApplicationFailure } from '@temporalio/common';
 import { AGENT_MODELS } from '../config';
 import type { AgentInput, AgentRun } from '../types/agent';
-import type { SkillLoad } from '../types/skill-loaded-evals';
 import { exec, git, label } from './exec';
 
 // One headless agent run with a fresh context, inside the sandbox. It works in workDir, a worktree. The
@@ -86,31 +85,4 @@ export function readable(line: string): string | undefined {
   }
   if (event.type === 'result' && typeof event.total_cost_usd === 'number') return `== ${event.num_turns ?? '?'} turns, $${event.total_cost_usd.toFixed(2)}`;
   return undefined;
-}
-
-// One short, read-only agent run: does Claude Code load the skill for this prompt? It only needs its
-// first few turns to decide, so it stops after ten. It always runs claude, also with AGENT=copilot: its
-// stream-json output shows the tool calls that load a skill.
-export async function loadsSkill(repoDir: string, skill: string, prompt: string): Promise<SkillLoad> {
-  const sandbox = await readFile(path.join(repoDir, '.harness/sandbox/no-network.json'), 'utf8');
-  const { output } = await exec(repoDir, 'claude', [
-    '-p', prompt,
-    '--tools', 'Read,Grep,Glob,Skill',
-    '--max-turns', '10',
-    '--output-format', 'stream-json', '--verbose', // one JSON event per line, tool calls included
-    '--strict-mcp-config', '--settings', sandbox,
-  ], { quiet: true });
-  // The exit code is 1 when the agent used up its turns, so look for the final result event instead
-  const run = parseStream(output);
-  if (!run) throw ApplicationFailure.retryable('claude stopped without a result');
-
-  const toolCalls = events(output)
-    .flatMap((event) => event.message?.content ?? [])
-    .filter((block) => block.type === 'tool_use');
-
-  // The agent loads a skill through the Skill tool, or by reading its SKILL.md
-  const loaded = toolCalls.some(({ name, input }) =>
-    (name === 'Skill' && input.skill === skill) ||
-    (name === 'Read' && input.file_path?.endsWith(`skills/${skill}/SKILL.md`)));
-  return { loaded, costUsd: run.costUsd, model: run.model };
 }

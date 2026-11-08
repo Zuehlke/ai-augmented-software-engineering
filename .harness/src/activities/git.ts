@@ -27,7 +27,7 @@ export async function resetTo(workDir: string, before: string): Promise<void> {
 
 // At most `max` characters of a text, with a note where it was cut. The prompt goes to the agent as one
 // argument, and Linux limits an argument to 128 KB.
-export function truncate(text: string, max: number): string {
+function truncate(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max)}\n\n[… cut after ${max} characters, see the rest with git]`;
 }
 

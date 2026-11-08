@@ -4,12 +4,13 @@ import { createInterface } from 'node:readline';
 import { Client, WorkflowClient, WorkflowExecutionAlreadyStartedError, WorkflowFailedError, WorkflowHandle } from '@temporalio/client';
 import type { Agent } from '../config';
 import { TASK_QUEUE } from '../config';
+import { chosenAgent } from '../lib/agent';
 import { failureMessage } from '../workflows/support/failure';
 import { statusQuery } from '../workflows/signals';
 
 export const address = process.env.TEMPORAL_ADDRESS ?? 'localhost:7233';
 const ui = process.env.TEMPORAL_UI ?? 'http://localhost:8233';
-export const agent: Agent = process.env.AGENT === 'copilot' ? 'copilot' : 'claude';
+export const agent: Agent = chosenAgent();
 
 // The root of the repository or worktree you are in
 export function repoDir(): string {
@@ -38,12 +39,6 @@ export async function askText(question: string): Promise<string> {
   process.stdout.write(`${question} `);
   const answer = await answers.next();
   return answer.done ? '' : answer.value.trim();
-}
-
-// No more questions: the reader goes, so Ctrl+C stops the command again instead of going to the reader
-export function noMoreQuestions(): void {
-  reader?.close();
-  reader = answers = undefined;
 }
 
 // Starts the workflow, or follows it if it's already running (for example after you pressed Ctrl+C)

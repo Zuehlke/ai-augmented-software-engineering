@@ -1,7 +1,7 @@
 import { setHandler } from '@temporalio/workflow';
 import { branchOf, MAX_RUNS, worktreeName } from '../config';
 import type { RalphInput, RalphResult, RalphStatus } from '../types/pipeline';
-import { addWorktree, failingHiddenTests, headCommit, progressLeft, runTests, taskDone } from './support/activities';
+import { addWorktree, headCommit, progressLeft, runTests, taskDone } from './support/activities';
 import { runPhase } from './phase';
 import { ralphStatus } from './signals';
 import { keepingUsage, usageOnly } from './support/usage';
@@ -16,7 +16,7 @@ export async function ralph(input: RalphInput): Promise<RalphResult> {
   return { done, ...usageOnly(status) };
 }
 
-async function loop({ repoDir, agent, task, maxRuns = MAX_RUNS, base, unattended, acceptance }: RalphInput, status: RalphStatus): Promise<boolean> {
+async function loop({ repoDir, agent, task, maxRuns = MAX_RUNS, base, unattended }: RalphInput, status: RalphStatus): Promise<boolean> {
   // The loop works in a worktree of its own, on the branch agent/<task>: its commits, and the reset of a
   // retry, stay out of your checkout. In the pipeline it starts fresh from `base`. On its own (`flows ralph`)
   // it goes on where an earlier run on the same task stopped.
@@ -42,11 +42,6 @@ async function loop({ repoDir, agent, task, maxRuns = MAX_RUNS, base, unattended
       // A finished task has no progress.md: the review reads it as a loop that didn't finish
       if (await progressLeft(workDir)) {
         return 'The task is done, but .harness/progress.md is still there. Copy the decisions later tasks need to .harness/learnings.md, and delete progress.md.';
-      }
-      // Evals only: the acceptance tests that still fail are criteria it missed
-      if (acceptance) {
-        const failing = await failingHiddenTests(acceptance.repoDir, workDir, acceptance.task);
-        if (failing.length) return `The task is done, but acceptance tests still fail: ${failing.join(', ')}. Their names say what they check: find what your change misses, and cover it with your own tests too.`;
       }
       return null;
     },

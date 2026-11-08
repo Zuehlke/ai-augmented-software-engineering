@@ -1,6 +1,6 @@
 // Which harness code the worker runs. The worker restarts on a change in .harness/src only once no workflow
-// runs anymore, so an evals run started right after a commit can run on the code before it. The worker notes the
-// code it started with, file by file, and `flows evals` compares that with what your checkout has committed.
+// runs anymore, so a workflow started right after a commit can run on the code before it. The worker notes the code
+// it started with, file by file, and staleWorker compares that with what your checkout has committed.
 // Contents, not commits: committing what the worker already runs changes nothing, and needs no restart.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -60,5 +60,5 @@ export function staleWorker(repoDir: string): string | null {
   const differs = [...new Set([...Object.keys(running), ...Object.keys(wanted)])].filter((p) => running[p] !== wanted[p]).sort();
   if (!differs.length) return null;
   const shown = differs.slice(0, 5).map((p) => path.relative(SRC, p)).join(', ') + (differs.length > 5 ? `, and ${differs.length - 5} more` : '');
-  return `The worker doesn't run the harness your checkout has committed (${shown} differ). The evals would name the wrong commit. The worker restarts once no workflow runs anymore and the code is committed: wait for that (flows logs), or stop the workflows.`;
+  return `The worker doesn't run the harness your checkout has committed (${shown} differ). It would run other code than you committed. The worker restarts once no workflow runs anymore and the code is committed: wait for that (flows logs), or stop the workflows.`;
 }

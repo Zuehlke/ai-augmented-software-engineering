@@ -73,26 +73,3 @@ ${commits}`;
 export function reviewPrompt(diffs: string): string {
   return `Use the review skill in \`${skillFile('review')}\` on the branches below.${diffs}`;
 }
-
-// The evals' grader: the same review skill, on the run's whole change, with the feature request and the task's
-// hidden criteria. It decides whether you would ship it.
-export function gradePrompt(request: string, criteria: string, change: string): string {
-  return `Use the review skill in \`${skillFile('review')}\` on the change below.
-
-FEATURE REQUEST
-
-${request}
-
-CRITERIA
-
-${criteria}
-
-CHANGE
-
-${change}`;
-}
-
-// The improve agent: where the results of the evals that just ran are, the earlier ones are next to them
-export function improvePrompt(kind: string, evalsId: string): string {
-  return `Use the improve skill in \`${skillFile('improve')}\` on the ${kind} that just ran: its results are in \`.harness/evals/results/${evalsId}/\`.`;
-}

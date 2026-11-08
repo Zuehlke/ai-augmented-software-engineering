@@ -9,9 +9,8 @@ import { readBacklog } from '../lib/backlog';
 import type { Usage } from '../config';
 import { branchOf, TASK_QUEUE } from '../config';
 import type { PipelineStatus, RalphResult } from '../types/pipeline';
-import type { EvalsProgress, Loop, Other, Pipeline, RunningEvals, Snapshot, State } from './view-model';
-import { readHistory, readSkillHistory } from '../lib/results';
-import { evalsStatus, pipelineStatus, ralphStatus, skillLoadedEvalsStatus, statusQuery } from '../workflows/signals';
+import type { Loop, Other, Pipeline, Snapshot, State } from './view-model';
+import { pipelineStatus, ralphStatus, statusQuery } from '../workflows/signals';
 
 const STATE = path.join(os.homedir(), '.flows');
 const LOG = process.env.FLOWS_LOG ?? path.join(STATE, 'worker.log');
@@ -163,31 +162,6 @@ async function loopOf(client: Client, e: Execution, prefix: string): Promise<Loo
   return { ...loop, state: stateOf(e.status, value), failure, costUsd: ((value as RalphResult | undefined) ?? usage)?.costUsd };
 }
 
-// The running evals, and where each of its working runs is: its pipeline, evals-<id>-<task>-<run>, and that
-// pipeline's Ralph loops, evals-<id>-<task>-<run>-TASK-<n>
-async function evalsOf(client: Client, e: Execution, latest: Map<string, Execution>): Promise<RunningEvals> {
-  const { status } = await runningWorkflow(client, e, evalsStatus);
-  const working = (status?.runs ?? []).filter((r) => r.state === 'running' || r.state === 'grading');
-  const runs = await Promise.all(
-    working.map(async ({ task, run, state }): Promise<EvalsProgress> => {
-      const id = `${e.workflowId}-${task}-${run}`;
-      const found = latest.get(id);
-      const progress: EvalsProgress = { task, run, state, loops: [] };
-      if (!found) return progress;
-      progress.pipeline = (await pipelineOf(client, found)).status;
-      const loops = [...latest.values()].filter((l) => l.workflowId.startsWith(`${id}-`)).sort((a, b) => a.workflowId.localeCompare(b.workflowId));
-      progress.loops = await Promise.all(
-        loops.map(async (l) => {
-          const loop = await loopOf(client, l, `${id}-`);
-          return { task: loop.task, state: loop.state, run: loop.run, judging: loop.judging, costUsd: loop.costUsd };
-        }),
-      );
-      return progress;
-    }),
-  );
-  return { workflowId: e.workflowId, status, runs };
-}
-
 // The last lines of the worker's log, without reading all of it, and without the colour codes in Temporal's lines
 function tailLog(lines: number, file = LOG): string[] {
   if (!existsSync(file)) return [];
@@ -206,8 +180,6 @@ function tailLog(lines: number, file = LOG): string[] {
 export async function collect(client: Client | undefined, repoDir: string): Promise<Snapshot> {
   const snapshot: Snapshot = {
     temporal: false, worker: false, loops: [], others: [], backlog: readBacklog(repoDir), log: tailLog(LOG_LINES),
-    evalReports: readHistory(repoDir), skillReports: readSkillHistory(repoDir),
-    withoutEvals: !existsSync(path.join(repoDir, '.harness/evals')),
   };
   if (!client) return snapshot;
   let latest: Map<string, Execution>;
@@ -228,17 +200,7 @@ export async function collect(client: Client | undefined, repoDir: string): Prom
 
   const jobs: Promise<void>[] = [];
   for (const e of latest.values()) {
-    if (e.workflowId.startsWith('skill-loaded-evals-')) {
-      // The skill-loaded evals (skill-loaded-evals-20261016-174500) shows in the Evals tab only
-      if (e.status === 'RUNNING' && /^skill-loaded-evals-\d{8}-\d{6}$/.test(e.workflowId)) {
-        jobs.push(runningWorkflow(client, e, skillLoadedEvalsStatus).then(({ status }) => void (snapshot.skillLoadedEvals = { workflowId: e.workflowId, status })));
-      }
-    } else if (e.workflowId.startsWith('evals-')) {
-      // The evals (evals-20261016-174500) shows in the Evals tab, its pipelines and their loops (evals-…-<task>-<run>…) only there
-      if (e.status === 'RUNNING' && /^evals-\d{8}-\d{6}$/.test(e.workflowId)) {
-        jobs.push(evalsOf(client, e, latest).then((evals) => void (snapshot.evals = evals)));
-      }
-    } else if (e.workflowId.startsWith('pipeline-')) {
+    if (e.workflowId.startsWith('pipeline-')) {
       // Only the loops of the pipeline it shows
       if (pipeline && e.startTime >= pipeline.startTime) jobs.push(loopOf(client, e, 'pipeline-').then((loop) => void snapshot.loops.push(loop)));
     } else if (e.workflowId.startsWith('ralph-')) {

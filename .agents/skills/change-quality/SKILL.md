@@ -1,6 +1,6 @@
 ---
 name: change-quality
-description: The checklist a change has to meet, used by the agent that makes it before it commits, and by the judge, the review and the evals grader that check it.
+description: The checklist a change has to meet, used by the agent that makes it before it commits, and by the judge and the review that check it.
 disable-model-invocation: true
 ---
 

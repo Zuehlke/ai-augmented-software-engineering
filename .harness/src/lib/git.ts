@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 // Runs git in a directory and never throws: the exit code says whether it worked
-export type Git = (cwd: string, args: string[]) => Promise<{ code: number; output: string }>;
+type Git = (cwd: string, args: string[]) => Promise<{ code: number; output: string }>;
 
 const plainGit: Git = (cwd, args) =>
   new Promise((resolve) => {
@@ -14,7 +14,7 @@ const plainGit: Git = (cwd, args) =>
     });
   });
 
-export interface RebaseResult {
+interface RebaseResult {
   result: 'merged' | 'conflict' | 'not fast-forward';
   worktree?: string; // the loop's worktree, where the branch is checked out, if it still exists
 }
