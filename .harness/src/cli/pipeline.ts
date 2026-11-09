@@ -1,5 +1,5 @@
 // The orchestration pipeline's checkpoints: `flows start` approves the specification and the plan, or sends them back
-// (also `flows approve`, `flows revise`), `flows merge` decides the merge
+// (also `flows approve`, `flows revise`), `flows merge` decides the merge (also without asking: `--yes`, `--no`)
 import { Client, WorkflowHandle } from '@temporalio/client';
 import type { Checkpoint, PipelineStatus } from '../types/pipeline';
 import { approveSpecificationSignal, approveTasksSignal, decideMergeSignal, pipelineStatus, reviseSignal } from '../workflows/signals';
@@ -71,10 +71,11 @@ async function sendBack(handle: WorkflowHandle, on: Checkpoint): Promise<boolean
   return true;
 }
 
-// `flows approve specification|plan`: approves what waits for you. The plan with all its ready tasks.
-export async function approve(client: Client, on: string | undefined): Promise<number> {
-  if (on !== 'specification' && on !== 'plan') {
-    console.error('Usage: flows approve specification|plan');
+// `flows approve specification|plan [<task> ...]`: approves what waits for you. The plan with the tasks you name,
+// or with all its ready tasks.
+export async function approve(client: Client, on: string | undefined, tasks: string[] = []): Promise<number> {
+  if ((on !== 'specification' && on !== 'plan') || (on === 'specification' && tasks.length)) {
+    console.error('Usage: flows approve specification|plan [<task> ...]');
     return 1;
   }
   const handle = client.workflow.getHandle('pipeline');
@@ -83,9 +84,15 @@ export async function approve(client: Client, on: string | undefined): Promise<n
     console.error(`The pipeline doesn't wait for your ${on} approval, it's ${status.step}.`);
     return 1;
   }
+  const offered = tasks.filter((task) => !status.tasks.includes(task));
+  if (offered.length) {
+    console.error(`The plan doesn't offer ${offered.join(' ')}, only ${status.tasks.join(' ') || 'no tasks'}.`);
+    return 1;
+  }
+  const approved = tasks.length ? tasks : status.tasks;
   if (on === 'specification') await handle.signal(approveSpecificationSignal);
-  else await handle.signal(approveTasksSignal, status.tasks);
-  console.log(on === 'specification' ? 'Approved. The design agent goes on.' : `Approved, with ${status.tasks.join(' ') || 'no tasks'}.`);
+  else await handle.signal(approveTasksSignal, approved);
+  console.log(on === 'specification' ? 'Approved. The design agent goes on.' : `Approved, with ${approved.join(' ') || 'no tasks'}.`);
   return 0;
 }
 
@@ -108,7 +115,8 @@ export async function revise(client: Client, on: string | undefined, feedback: s
   return 0;
 }
 
-export async function merge(client: Client): Promise<number> {
+// `flows merge`: waits for the review agent, then asks you. `--yes` or `--no` decides without asking.
+export async function merge(client: Client, decision?: boolean): Promise<number> {
   const handle = client.workflow.getHandle('pipeline');
   console.log('Waiting for the implement loops and the review agent. Their output shows up in the worker.');
   console.log('Ctrl+C here only stops waiting, the pipeline goes on.');
@@ -121,7 +129,7 @@ export async function merge(client: Client): Promise<number> {
   console.log(status.review);
 
   // Checkpoint 2
-  const yes = await ask(`Merge ${status.approvedBranches.join(' ') || 'nothing'} into ${status.into}, rebased and fast-forwarded?`);
+  const yes = decision ?? (await ask(`Merge ${status.approvedBranches.join(' ') || 'nothing'} into ${status.into}, rebased and fast-forwarded?`));
   await handle.signal(decideMergeSignal, yes);
   if (!yes) {
     console.log('Not merged.');

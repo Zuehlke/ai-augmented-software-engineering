@@ -103,6 +103,24 @@ export async function watch(address: string, repoDir: string, agent: Agent): Pro
     if (!client) throw new Error("Temporal isn't running. Start it and the worker: task flows:start");
     return client;
   };
+  const { workflows, repo } = wiring(repoDir, temporal);
+  const page = actions(repoDir, () => snapshot, workflows, repo, agent, saveAgent);
+
+  const server = http.createServer(handler({
+    state: () => pageState(snapshot, git(repoDir, 'rev-parse', '--abbrev-ref', 'HEAD'), page.agent()),
+    task: page.task,
+    act: (body) => page.act(parseAction(body)),
+  }));
+  server.listen(PORT, () => {
+    console.log(`flows watch: http://localhost:${PORT}`);
+    console.log('Open it in your browser. In GitHub Codespaces, open the Ports tab and the globe next to port 8234. Ctrl+C stops it.');
+  });
+  return new Promise<number>(() => {}); // runs until you stop it
+}
+
+// What the actions need from Temporal and from your checkout. flows watch and the commands that do the same
+// (`flows merge-branch`, `flows discard`) share it.
+export function wiring(repoDir: string, temporal: () => Client): { workflows: Workflows; repo: Repo } {
   const workflows: Workflows = {
     start: async (workflow, workflowId, input) => void (await temporal().workflow.start(workflow, { taskQueue: TASK_QUEUE, workflowId, args: [input] })),
     signal: (workflowId, signal, ...args) => temporal().workflow.getHandle(workflowId).signal(signal, ...args),
@@ -117,18 +135,7 @@ export async function watch(address: string, repoDir: string, agent: Agent): Pro
     mergeRequests: !!process.env.GITLAB_TOKEN,
     hasBranch: (task) => git(repoDir, 'rev-parse', '--verify', '--quiet', branchOf(task)) !== undefined,
   };
-  const page = actions(repoDir, () => snapshot, workflows, repo, agent, saveAgent);
-
-  const server = http.createServer(handler({
-    state: () => pageState(snapshot, git(repoDir, 'rev-parse', '--abbrev-ref', 'HEAD'), page.agent()),
-    task: page.task,
-    act: (body) => page.act(parseAction(body)),
-  }));
-  server.listen(PORT, () => {
-    console.log(`flows watch: http://localhost:${PORT}`);
-    console.log('Open it in your browser. In GitHub Codespaces, open the Ports tab and the globe next to port 8234. Ctrl+C stops it.');
-  });
-  return new Promise<number>(() => {}); // runs until you stop it
+  return { workflows, repo };
 }
 
 // A git command's output, or undefined when it fails

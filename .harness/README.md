@@ -128,6 +128,10 @@ the specification and the plan approval, the merge decision. You answer or decid
 `flows start`, `flows approve`, `flows revise` and `flows merge` do. `flows status` shows the same in the terminal.
 `flows logs` shows the worker's output, the agents' output included (in the dev container, where the worker runs in the background). The Temporal UI is on http://localhost:8233.
 
+Instead of the page, an agent in chat can steer it: `/flows` loads the skill `.agents/skills/flows`, which runs
+`flows wait` (returns once something needs you), `flows approve plan <task> ...`, `flows merge --yes|--no`,
+`flows merge-branch <task>` and `flows discard <task>`, and asks you each decision in chat.
+
 Outside the dev container, start Temporal and the worker yourself:
 `temporal server start-dev --db-filename ~/temporal.db` and `flows worker`, each in its own terminal.
 

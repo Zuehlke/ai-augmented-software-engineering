@@ -11,6 +11,8 @@ import { design } from './design';
 import { plan } from './plan';
 import { ralph } from './ralph';
 import { answer, status } from './status';
+import { onTask } from './tasks';
+import { wait } from './wait';
 
 const usage = `Usage: flows <command>
 
@@ -31,12 +33,17 @@ const usage = `Usage: flows <command>
   start "<request>"   starts the orchestration pipeline on a feature request: you approve the specification,
                       then the plan and its tasks, or send them back with your feedback
                       also: pipeline
-  approve specification|plan
-                      approves what the pipeline waits for, the plan with all its ready tasks
+  approve specification|plan [<task> ...]
+                      approves what the pipeline waits for, the plan with the tasks you name, or with all its
+                      ready tasks
   revise specification|plan "<feedback>"
                       sends it back to the agents with your feedback
   merge               waits for the pipeline's review agent, then you decide whether to merge
-                      also: review
+                      --yes, --no: decide without being asked. also: review
+  wait                waits until something needs you, and says what, with the commands that answer it
+                      --now: what needs you right now
+  merge-branch <task> rebases a finished loop's branch agent/<task> onto yours, as in flows watch
+  discard <task>      throws a loop's work away: its workflow, worktree and branch, as in flows watch
   cleanup             stops all workflows, removes the worktrees and the merged agent/* branches
                       --forget: also deletes the finished workflows, so flows watch starts empty
                       (task lab/... does this before it switches labs)
@@ -58,6 +65,9 @@ async function main(): Promise<number> {
       runs: { type: 'string' }, // ralph
       detach: { type: 'boolean' }, // ralph
       forget: { type: 'boolean' }, // cleanup
+      yes: { type: 'boolean' }, // merge
+      no: { type: 'boolean' }, // merge
+      now: { type: 'boolean' }, // wait
       foreground: { type: 'boolean' }, // worker, from .devcontainer/flows-services.sh
       help: { type: 'boolean', short: 'h' },
     },
@@ -79,14 +89,21 @@ async function main(): Promise<number> {
     answer: (client) => answer(client, args[0], args[1]),
     status: (client) => status(client, args[0]),
     start: (client) => start(client, args[0]),
-    approve: (client) => approve(client, args[0]),
+    approve: (client) => approve(client, args[0], args.slice(1)),
     revise: (client) => revise(client, args[0], args[1]),
-    merge,
+    merge: (client) => merge(client, flags.yes ? true : flags.no ? false : undefined),
+    wait: (client) => wait(client, !!flags.now),
+    'merge-branch': (client) => onTask(client, 'mergeBranch', args[0]),
+    discard: (client) => onTask(client, 'discard', args[0]),
     cleanup: (client) => cleanup(client, !!flags.forget),
   };
   // The same commands under the name of their role or phase
   const aliases: Record<string, string> = { implement: 'ralph', pipeline: 'start', review: 'merge' };
   const name = aliases[command] ?? command;
+  if (flags.yes && flags.no) {
+    console.error('Merge or not: --yes or --no, not both.');
+    return 1;
+  }
   if (!commands[name]) {
     console.log(usage);
     return command ? 1 : 0;
