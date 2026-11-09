@@ -1,6 +1,6 @@
 ---
 name: flows
-description: Steer the orchestration pipeline from chat instead of flows watch: start it on a feature request, answer its judges, approve or revise the specification and the plan, decide the merge, run a loop on a task of its own.
+description: Steer the orchestration pipeline from chat instead of flows watch. Start it on a feature request, answer its judges, approve or revise the specification and the plan, decide the merge, run a loop on a task of its own.
 disable-model-invocation: true
 ---
 
