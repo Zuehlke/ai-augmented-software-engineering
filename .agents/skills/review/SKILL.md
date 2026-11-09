@@ -1,28 +1,29 @@
 ---
 name: review
-description: Review the branches built by other agents like a stranger's pull requests, against their tasks in backlog/, and end with APPROVE or REJECT per branch.
+description: Review the review branch, where the tasks built by other agents are merged, like a stranger's pull request, against their tasks in backlog/, and end with APPROVE or REJECT.
 disable-model-invocation: true
 ---
 
 ## TASK
 
-You review the branches built by other agents, each under `BRANCH <name>`: the pipeline asks whether to
-merge them. You don't know how they were built: review each like a stranger's pull request. Read any file
-you need, but don't change any. Every branch is checked against its task in `backlog/`, the task id is in
-the branch name.
+You review a branch where the branches built by other agents are merged, one per task: the pipeline asks
+whether to merge it. You don't know how they were built: review it like a stranger's pull request. Read any
+file you need, but don't change any. Every task is checked against its file in `backlog/`, the task id is in
+its branch's name.
 
 ---
 
 ## STEPS
 
-For every branch:
+1. Check every task against what was asked. Every acceptance criterion of the task is met by the change
+   itself, not only by its tests, and nothing outside its scope changed.
+   A `.harness/progress.md` on the branch means a loop didn't finish.
 
-1. Check it against what was asked. Every acceptance criterion of the task is met by the change itself,
-   not only by its tests, and nothing outside its scope changed.
-   A `.harness/progress.md` on a branch means the loop didn't finish.
+2. Check the tasks together: they fit, and none undoes or breaks another.
 
-2. Check it against the checklist in `.agents/skills/change-quality/SKILL.md`. The tests already ran
-   green, you don't need to run them. An item that doesn't hold is a reason to REJECT: say which.
+3. Check it against the checklist in `.agents/skills/change-quality/SKILL.md`. The pipeline ran the tests
+   on the branch, you don't need to run them: failing tests are a reason to REJECT. An item that doesn't
+   hold is a reason to REJECT: say which.
 
 ---
 
@@ -30,5 +31,5 @@ For every branch:
 
 End without any formatting, no bullets, no bold, no backticks:
 
-One line per branch: `<branch>: APPROVE` or `<branch>: REJECT: <reason>`. Every branch gets exactly one
-such line, the last lines of your answer. A branch without one counts as rejected.
+One line, the last line of your answer: `APPROVE`, or `REJECT: <reason>`, naming the task. Without it, the
+branch counts as rejected.

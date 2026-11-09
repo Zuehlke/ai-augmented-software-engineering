@@ -83,14 +83,38 @@ export async function requireCommitted(repoDir: string, file: string): Promise<v
   }
 }
 
-export async function branchDiffs(repoDir: string, branches: string[]): Promise<string> {
-  let changes = '';
-  for (const branch of branches) {
-    // All diffs together fit in one prompt
-    const diff = truncate(await git(repoDir, 'diff', `HEAD...${branch}`), Math.floor(90_000 / branches.length));
-    changes += `\n\nBRANCH ${branch}\n\n${diff}`;
-  }
-  return changes;
+// What a branch brings onto yours, for the review: one diff, cut if it's very long
+export async function branchDiff(repoDir: string, branch: string): Promise<string> {
+  return truncate(await git(repoDir, 'diff', `HEAD...${branch}`), 90_000);
+}
+
+// The slug, or with -2, -3, … when an earlier pipeline's branches still have it, so a new pipeline starts on branches of its own
+export async function freeSlug(repoDir: string, slug: string): Promise<string> {
+  const taken = (await git(repoDir, 'branch', '--list', '--format=%(refname:short)', 'agent/*')).split('\n').filter(Boolean);
+  const used = (s: string) => taken.some((branch) => branch === `agent/${s}` || branch.startsWith(`agent/${s}/`));
+  let free = slug;
+  for (let n = 2; used(free); n++) free = `${slug}-${n}`;
+  return free;
+}
+
+// Merges a finished task's branch into the review branch, checked out in `reviewDir`: a merge commit per task. On a
+// conflict nothing changes. Returns null when it's in, else why not.
+export async function mergeInto(reviewDir: string, branch: string): Promise<string | null> {
+  await exec(reviewDir, 'git', ['merge', '--abort'], { quiet: true }); // a merge an interrupted earlier attempt left half done
+  if ((await exec(reviewDir, 'git', ['merge-base', '--is-ancestor', branch, 'HEAD'], { quiet: true })).code === 0) return null; // already in
+  const merged = await exec(reviewDir, 'git', ['merge', '--no-ff', '--no-edit', '-m', `Merge ${branch}`, branch], { quiet: true });
+  if (merged.code === 0) return null;
+  await exec(reviewDir, 'git', ['merge', '--abort'], { quiet: true });
+  const into = (await git(reviewDir, 'rev-parse', '--abbrev-ref', 'HEAD')).trim();
+  return `it conflicts with what's on ${into} already`;
+}
+
+// Fast-forwards `into` to the review branch, merge commits and all. Returns null when it did, else why not.
+export async function fastForward(repoDir: string, into: string, branch: string): Promise<string | null> {
+  const problem = await checkoutProblem(repoDir, into);
+  if (problem) return problem;
+  if ((await exec(repoDir, 'git', ['merge', '--ff-only', branch], { quiet: true })).code === 0) return null;
+  return `${into} moved since the tasks started, so it can't be fast-forwarded to ${branch}. Merge it yourself: git merge ${branch}`;
 }
 
 // Why your checkout can't take a merge into `into` right now, or null if it can

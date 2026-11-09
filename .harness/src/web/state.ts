@@ -6,7 +6,8 @@ import { BOXES, boxOf, STAGES } from '../workflows/map';
 import type { Snapshot } from './view-model';
 import { boxStates, byUrgency, describe, judging, needs, pipelineCost } from './view-model';
 
-export function pageState(s: Snapshot, branch: string | undefined, agent: Agent) {
+// mergeRequests: GITLAB_TOKEN is set, the review branch shows as a merge request on GitLab, not as a diff in the IDE
+export function pageState(s: Snapshot, branch: string | undefined, agent: Agent, mergeRequests = false) {
   const st = boxStates(s.pipeline, s.loops);
   const status = s.pipeline?.status;
   const titles = new Map(s.backlog.map((t) => [t.id, t.title]));
@@ -17,6 +18,7 @@ export function pageState(s: Snapshot, branch: string | undefined, agent: Agent)
     worker: s.worker,
     branch,
     agent,
+    mergeRequests,
     // The pipeline map: the stages, and each box with its role's model (as the agent you start next runs it), its
     // state and what it says
     stages: STAGES,

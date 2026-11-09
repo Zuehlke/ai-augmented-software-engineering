@@ -22,6 +22,8 @@ type Action =
   | { kind: 'mergeBranch'; task: string } // a finished loop's branch, rebased onto yours
   | { kind: 'diff'; task: string } // what a loop's branch brings, in the IDE
   | { kind: 'mergeRequest'; task: string } // what a loop's branch brings, as a merge request on GitLab: the lecturers' demo
+  | { kind: 'reviewDiff'; workflowId: string } // what the pipeline's review branch brings, in the IDE
+  | { kind: 'reviewMergeRequest'; workflowId: string } // the pipeline's review branch as a merge request on GitLab, after the review
   | { kind: 'delete'; workflowId: string } // a failed workflow, out of Temporal's list
   | { kind: 'agent'; agent: Agent }; // the agent what you start next runs with
 
@@ -47,6 +49,8 @@ export function parseAction(body: string): Action {
       return { kind: 'start', request: text('request') };
     case 'approveSpecification':
     case 'delete':
+    case 'reviewDiff':
+    case 'reviewMergeRequest':
       return { kind: a.kind, workflowId: text('workflowId') };
     case 'approvePlan':
       if (!Array.isArray(a.tasks) || !a.tasks.every((t) => typeof t === 'string')) throw new BadAction('The action approvePlan needs tasks.');
@@ -103,7 +107,7 @@ export interface TaskView {
   branch: string; // agent/<task>, where its loop works
   worktree: string; // .harness/worktrees/<task>
   start: boolean; // ready, and no loop works on it: start one
-  merge: boolean; // its loop is done, its branch isn't merged
+  merge: boolean; // its loop of its own is done, its branch isn't merged. A pipeline's loop goes into the review branch.
   mergeRequest: boolean; // with merge: show it as a merge request on GitLab, not as a diff in the IDE
   discard: boolean; // a loop of its own left work: throw it away. Never a pipeline's: the pipeline merges it.
 }
@@ -132,7 +136,7 @@ export function actions(repoDir: string, snapshot: () => Snapshot, workflows: Wo
       branch: branchOf(id),
       worktree: `.harness/worktrees/${worktreeName(id)}`,
       start: found.status === 'ready' && loop?.state !== 'running' && loop?.state !== 'you',
-      merge: loop?.state === 'done' && loop.merged === false,
+      merge: !inPipeline && loop?.state === 'done' && loop.merged === false,
       mergeRequest: repo.mergeRequests,
       discard: !inPipeline && (!!ownLoop(id) || repo.hasBranch(id)),
     };
@@ -142,6 +146,13 @@ export function actions(repoDir: string, snapshot: () => Snapshot, workflows: Wo
     const view = task(id);
     if (!view) throw new BadAction(`There is no ${id} in backlog/.`);
     if (!view[what]) throw new BadAction(`${id} can't be ${{ start: 'started', merge: 'merged', discard: 'thrown away' }[what]} now.`);
+  };
+
+  // The pipeline's review branch, once it waits for your merge decision: before the review, there's nothing to show
+  const reviewed = (workflowId: string) => {
+    const status = snapshot().pipeline?.workflowId === workflowId ? snapshot().pipeline?.status : undefined;
+    if (status?.step !== 'waiting for your merge decision' || !status.reviewBranch) throw new BadAction(`${workflowId} has no reviewed branch that waits for your merge decision.`);
+    return status;
   };
 
   const act = async (action: Action): Promise<string> => {
@@ -184,6 +195,14 @@ export function actions(repoDir: string, snapshot: () => Snapshot, workflows: Wo
         allowed(action.task, 'merge');
         if (!repo.mergeRequests) return 'Create merge request needs a GitLab token: GITLAB_TOKEN in .devcontainer/.env, then restart flows watch.';
         return repo.createMergeRequest(branchOf(action.task), `${action.task} ${task(action.task)!.title}`);
+      }
+      case 'reviewDiff':
+        return repo.openDiff(reviewed(action.workflowId).reviewBranch!);
+      case 'reviewMergeRequest': {
+        const status = reviewed(action.workflowId);
+        if (!repo.mergeRequests) return 'Create merge request needs a GitLab token: GITLAB_TOKEN in .devcontainer/.env, then restart flows watch.';
+        const tasks = status.inReview.map((branch) => branch.split('/').pop()!.toUpperCase());
+        return repo.createMergeRequest(status.reviewBranch!, `${status.slug}: ${tasks.join(', ')}`);
       }
       case 'delete':
         await workflows.remove(action.workflowId);

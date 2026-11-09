@@ -7,7 +7,7 @@ import { ApplicationFailure, Client, QueryDefinition, WorkflowFailedError } from
 import { temporal } from '@temporalio/proto';
 import { readBacklog } from '../lib/backlog';
 import type { Usage } from '../config';
-import { branchOf, TASK_QUEUE } from '../config';
+import { branchOf, pipelineBranch, TASK_QUEUE, worktreeName } from '../config';
 import type { PipelineStatus, RalphResult } from '../types/pipeline';
 import type { Loop, Other, Pipeline, Snapshot, State } from './view-model';
 import { pipelineStatus, ralphStatus, statusQuery } from '../workflows/signals';
@@ -216,8 +216,16 @@ export async function collect(client: Client | undefined, repoDir: string): Prom
     }
   }
   await Promise.all(jobs);
-  for (const loop of snapshot.loops) {
-    if (loop.state === 'done') loop.merged = merged(repoDir, branchOf(loop.task));
+  const status = snapshot.pipeline?.status;
+  for (const loop of snapshot.loops.filter((l) => l.state === 'done')) {
+    if (!loop.workflowId.startsWith('pipeline-')) {
+      loop.merged = merged(repoDir, branchOf(loop.task));
+    } else if (status?.slug) {
+      // A pipeline's loop: its branch goes into the review branch, then with it onto yours
+      const branch = pipelineBranch(status.slug, worktreeName(loop.task));
+      loop.merged = status.merged.includes(branch) || merged(repoDir, branch);
+      if (!loop.merged) loop.inReview = status.inReview?.includes(branch);
+    }
   }
   return snapshot;
 }

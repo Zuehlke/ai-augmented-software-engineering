@@ -63,6 +63,7 @@ export interface RalphInput {
   // The commit the pipeline starts all its loops from. Without it (`flows ralph`), the loop starts from your
   // branch, or goes on with agent/<task> if an earlier run left it.
   base?: string;
+  slug?: string; // the pipeline's: its loop works on agent/<slug>/<task>, see config.ts
   unattended?: boolean; // the judge's questions go back to the agent, nobody answers them
 }
 
@@ -104,19 +105,22 @@ export type Checkpoint = 'specification' | 'plan';
 export interface PipelineStatus extends PhaseStatus {
   step: PipelineStep;
   into?: string; // the branch you started it on, where it merges to
+  slug?: string; // what its branches are named after, agent/<slug>/plan, agent/<slug>/review, agent/<slug>/task-5
+  reviewBranch?: string; // agent/<slug>/review: the finished tasks merged together, what the review reads and you merge
   // The tasks marked `ready`, waiting for your approval of the plan
   tasks: string[];
   revised?: Partial<Record<Checkpoint, number>>; // how often you sent each checkpoint back
   specification?: string; // the one the research agent wrote, specs/<slug>/specification.md, its design next to it
   unfinished: string[]; // the approved tasks whose loop failed or ran out of runs, with why: `TASK-6: <why>`
-  review: string; // what the review agent says about the finished branches
-  approvedBranches: string[];
+  inReview: string[]; // the finished tasks' branches merged into the review branch
+  testsPass?: boolean; // the tests on the review branch, with every finished task merged in
+  review: string; // what the review agent says about the review branch
+  approved?: boolean; // its verdict: APPROVE or REJECT, for the whole review branch
   // Why it couldn't bring something onto your branch, for example uncommitted changes: the handoffs at a checkpoint,
-  // or the approved branches when you said yes. It waits for your decision again.
+  // or the review branch when you said yes. It waits for your decision again.
   mergeProblem?: string;
-  merged: string[];
-  notMerged: string[]; // the approved branches it couldn't merge, with why: `agent/task-6: <why>`
-  testsPass?: boolean;
+  merged: string[]; // the tasks' branches that came onto your branch with the review branch
+  notMerged: string[]; // the branches it couldn't merge, with why: `agent/<slug>/task-6: <why>`
 }
 
 // A task in backlog/: the file backlog/<id>-<slug>.md

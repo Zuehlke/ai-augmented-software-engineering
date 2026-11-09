@@ -1,5 +1,5 @@
 import { setHandler } from '@temporalio/workflow';
-import { branchOf, MAX_RUNS, worktreeName } from '../config';
+import { branchOf, MAX_RUNS, pipelineBranch, pipelineWorktree, worktreeName } from '../config';
 import type { RalphInput, RalphResult, RalphStatus } from '../types/pipeline';
 import { addWorktree, headCommit, progressLeft, runTests, taskDone } from './support/activities';
 import { runPhase } from './phase';
@@ -16,12 +16,13 @@ export async function ralph(input: RalphInput): Promise<RalphResult> {
   return { done, ...usageOnly(status) };
 }
 
-async function loop({ repoDir, agent, task, maxRuns = MAX_RUNS, base, unattended }: RalphInput, status: RalphStatus): Promise<boolean> {
+async function loop({ repoDir, agent, task, maxRuns = MAX_RUNS, base, slug, unattended }: RalphInput, status: RalphStatus): Promise<boolean> {
   // The loop works in a worktree of its own, on the branch agent/<task>: its commits, and the reset of a
-  // retry, stay out of your checkout. In the pipeline it starts fresh from `base`. On its own (`flows ralph`)
-  // it goes on where an earlier run on the same task stopped.
+  // retry, stay out of your checkout. In the pipeline it starts fresh from `base`, on agent/<slug>/<task>.
+  // On its own (`flows ralph`) it goes on where an earlier run on the same task stopped.
   const fresh = base !== undefined;
-  const workDir = await addWorktree(repoDir, worktreeName(task), branchOf(task), base ?? (await headCommit(repoDir)), fresh);
+  const [name, branch] = slug ? [pipelineWorktree(slug, worktreeName(task)), pipelineBranch(slug, worktreeName(task))] : [worktreeName(task), branchOf(task)];
+  const workDir = await addWorktree(repoDir, name, branch, base ?? (await headCommit(repoDir)), fresh);
 
   if (await taskDone(workDir, task)) return true; // also fails the workflow right here if the task doesn't exist
 

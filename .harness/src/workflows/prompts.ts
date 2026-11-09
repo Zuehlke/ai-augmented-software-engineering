@@ -1,6 +1,6 @@
 // What the harness tells each agent. The work itself is in the skills, .agents/skills/<name>/SKILL.md, the
 // same skills you use yourself in the earlier labs. This only adds what's different when nobody watches.
-import type { PhaseName } from '../types/pipeline';
+import type { PhaseName, TestResult } from '../types/pipeline';
 
 // Where an agent finds a skill, in its worktree
 export const skillFile = (name: string) => `.agents/skills/${name}/SKILL.md`;
@@ -69,7 +69,11 @@ ${input}
 ${commits}`;
 }
 
-// The review agent of the pipeline: it gets every branch's changes, and decides which ones to merge
-export function reviewPrompt(diffs: string): string {
-  return `Use the review skill in \`${skillFile('review')}\` on the branches below.${diffs}`;
+// The review agent of the pipeline: it gets what the review branch brings, every finished task merged in, and
+// decides whether to merge it
+export function reviewPrompt(branch: string, tasks: string[], tests: TestResult, diff: string): string {
+  const ran = tests.pass ? 'The tests pass on it.' : `The tests fail on it. The end of their output:\n\n${tests.tail}`;
+  return `Use the review skill in \`${skillFile('review')}\` on the branch ${branch}. It brings these tasks' branches, merged: ${tasks.join(', ')}. ${ran}
+
+${diff}`;
 }

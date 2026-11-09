@@ -17,6 +17,7 @@ export interface Loop {
   failure?: string;
   trouble?: string;
   merged?: boolean; // whether its branch agent/<task> is merged, once it's done. Unset if the branch is gone.
+  inReview?: boolean; // a pipeline's loop: its branch is merged into the review branch, not yet onto yours
   costUsd?: number | null; // what its agent runs cost so far
 }
 
@@ -52,7 +53,7 @@ export interface Snapshot {
 type Need =
   | { kind: 'approveSpecification'; workflowId: string }
   | { kind: 'approvePlan'; workflowId: string; tasks: string[] }
-  | { kind: 'decideMerge'; workflowId: string; branches: string[]; verdicts: string[]; problem?: string }
+  | { kind: 'decideMerge'; workflowId: string; branch: string; into: string; tasks: string[]; verdict: string[]; approved: boolean; testsPass?: boolean; notMerged: string[]; problem?: string }
   | { kind: 'answer'; workflowId: string; task?: string; question: string }
   | { kind: 'failed'; workflowId: string; reason: string }
   // It still runs, but an activity keeps failing and Temporal retries it, for example an agent that isn't logged in
@@ -78,8 +79,9 @@ export function needs(s: Snapshot): Need[] {
     if (p.status.step === 'waiting for your specification approval') out.push({ kind: 'approveSpecification', workflowId: p.workflowId });
     if (p.status.step === 'waiting for your plan approval') out.push({ kind: 'approvePlan', workflowId: p.workflowId, tasks: p.status.tasks });
     if (p.status.step === 'waiting for your merge decision') {
-      const { approvedBranches: branches, review, mergeProblem: problem } = p.status;
-      out.push({ kind: 'decideMerge', workflowId: p.workflowId, branches, verdicts: verdicts(review, branches), problem });
+      const { reviewBranch, into, inReview, review, approved, testsPass, notMerged, mergeProblem: problem } = p.status;
+      const tasks = (inReview ?? []).map((branch) => branch.split('/').pop()!.toUpperCase());
+      out.push({ kind: 'decideMerge', workflowId: p.workflowId, branch: reviewBranch ?? '', into: into ?? '', tasks, verdict: verdict(review), approved: !!approved, testsPass, notMerged, problem });
     }
     if (p.status.question) out.push({ kind: 'answer', workflowId: p.workflowId, question: p.status.question });
   }
@@ -107,7 +109,7 @@ export function describe(need: Need): string {
     case 'approvePlan':
       return `Approve the plan and the tasks dispatch picked, or send it back with feedback: ${need.tasks.join(', ') || 'none'}`;
     case 'decideMerge':
-      return `Decide whether to merge ${need.branches.join(', ') || 'nothing'}`;
+      return `Decide whether to merge ${need.branch}, with ${need.tasks.join(', ')}: the review says ${need.approved ? 'APPROVE' : 'REJECT'}`;
     case 'answer':
       return `${need.task ?? need.workflowId} · the judge asks: "${need.question}"`;
     case 'failed':
@@ -167,11 +169,9 @@ function taskNumber(task: string): number {
   return Number(/\d+/.exec(task)?.[0] ?? 0);
 }
 
-// The review agent's verdict per branch, its lines that name a branch. Without such lines, the end of what it says.
-function verdicts(review: string, branches: string[]): string[] {
-  const lines = review.split('\n').map((line) => line.trim());
-  const named = lines.filter((line) => /^agent\/\S+:\s*(APPROVE|REJECT)/.test(line) || branches.some((b) => line.startsWith(`${b}:`)));
-  return named.length ? named : lines.filter(Boolean).slice(-6);
+// The end of what the review agent says, its verdict last
+function verdict(review: string): string[] {
+  return review.split('\n').map((line) => line.trim()).filter(Boolean).slice(-6);
 }
 
 // Is the judge of this box checking the agent's work right now?

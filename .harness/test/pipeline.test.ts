@@ -32,7 +32,9 @@ async function waitForStep(handle: WorkflowHandle, step: string): Promise<Pipeli
 interface Seen {
   steps: string[];
   built: string[]; // the worktrees an implement loop committed in
-  mergeTried: string[];
+  mergeTried: string[]; // onto your branch at a checkpoint
+  intoReview: string[]; // into the review branch
+  fastForwarded: string[];
   removed: string[];
   diffedIn: string[];
   dispatchedIn: string;
@@ -66,20 +68,21 @@ function createWorker(seen: Seen, fakes: Partial<typeof activities> = {}): Promi
       designProblem: async () => null,
       specificationOf: async () => ({ spec: 'specs/delays/specification.md' }),
       removeWorktree: async (_repo: string, name: string) => void seen.removed.push(name),
-      branchDiffs: async (dir: string) => {
-        seen.diffedIn.push(dir);
-        return 'diffs';
+      freeSlug: async (_repo: string, slug: string) => slug,
+      branchDiff: async (_repo: string, branch: string) => {
+        seen.diffedIn.push(branch);
+        return 'diff';
       },
+      // TASK-6 conflicts with TASK-5 in the review branch
+      mergeInto: async (_dir: string, branch: string) => (seen.intoReview.push(branch), branch.endsWith('/task-6') ? "it conflicts with what's on agent/show-delays-per-airport/review already" : null),
+      fastForward: async (_repo: string, _into: string, branch: string) => (seen.fastForwarded.push(branch), null),
       setFeedback: async () => {},
       changesSince: async () => ({ files: ['src/Flights.java'], uncommitted: [], commits: 'commit' }),
       resetTo: async () => {},
       runTests: async () => ({ pass: true, tail: '' }),
       taskDone: async (dir: string) => seen.built.includes(dir),
       progressLeft: async () => false,
-      mergeBranch: async (_repo: string, branch: string) => {
-        seen.mergeTried.push(branch);
-        return branch === 'agent/task-6' ? 'it conflicts with main' : null; // TASK-6 conflicts with TASK-5
-      },
+      mergeBranch: async (_repo: string, branch: string) => (seen.mergeTried.push(branch), null),
       runAgent: answers(async ({ workDir, mode, prompt }: AgentInput) => {
         if (prompt.startsWith('Use the research skill')) {
           assert.match(prompt, /Feature request: Show delays per airport/);
@@ -101,7 +104,7 @@ function createWorker(seen: Seen, fakes: Partial<typeof activities> = {}): Promi
           seen.steps.push(`judge ${/to judge this (\w+) run/.exec(prompt)?.[1]}`);
           return 'PASS';
         }
-        if (prompt.startsWith('Use the review skill')) return 'agent/task-5: APPROVE\nagent/task-6: APPROVE';
+        if (prompt.startsWith('Use the review skill')) return 'APPROVE';
         if (mode === 'write') seen.built.push(workDir!);
         return 'PASS';
       }),
@@ -110,7 +113,10 @@ function createWorker(seen: Seen, fakes: Partial<typeof activities> = {}): Promi
   });
 }
 
-const newSeen = (): Seen => ({ steps: [], built: [], mergeTried: [], removed: [], diffedIn: [], dispatchedIn: '', inputs: [], removedTasks: [] });
+const newSeen = (): Seen => ({ steps: [], built: [], mergeTried: [], intoReview: [], fastForwarded: [], removed: [], diffedIn: [], dispatchedIn: '', inputs: [], removedTasks: [] });
+
+// The pipeline's branches, named after the request
+const S = 'show-delays-per-airport';
 
 // Approves the specification, and waits for the plan's checkpoint
 async function toPlanApproval(handle: WorkflowHandle): Promise<PipelineStatus> {
@@ -127,42 +133,46 @@ function start(): Promise<WorkflowHandle> {
   });
 }
 
-test('research, design and plan run first in a worktree, each checked by a judge, only approved tasks are built and merged', async () => {
+test('research, design and plan run first in a worktree, each checked by a judge, only approved tasks are built, merged into the review branch, reviewed and merged', async () => {
   const seen = newSeen();
   const worker = await createWorker(seen);
   await worker.runUntil(async () => {
     const handle = await start();
 
     await waitForStep(handle, 'waiting for your specification approval');
-    // The research agent works in a worktree. Its branch comes onto yours before you approve the specification.
-    const planName = /^research in \/worktrees\/(pipeline-\w{8})$/.exec(seen.steps[0])?.[1];
-    assert.ok(planName, seen.steps[0]);
+    // The research agent works in a worktree on agent/<slug>/plan. It comes onto yours before you approve the specification.
+    const planName = `${S}-plan`;
     assert.deepEqual(seen.steps, [`research in /worktrees/${planName}`, 'judge research']);
-    assert.deepEqual(seen.mergeTried, [`agent/${planName}`]);
+    assert.deepEqual(seen.mergeTried, [`agent/${S}/plan`]);
     await handle.signal(approveSpecificationSignal);
 
     const planned = await waitForStep(handle, 'waiting for your plan approval');
     assert.deepEqual(seen.steps.slice(2), [`design in /worktrees/${planName}`, 'judge design', `plan in /worktrees/${planName}`, 'judge plan']);
-    assert.deepEqual(seen.mergeTried, [`agent/${planName}`, `agent/${planName}`]);
+    assert.deepEqual(seen.mergeTried, [`agent/${S}/plan`, `agent/${S}/plan`]);
     assert.deepEqual(seen.removed, []); // the plan's worktree stays while you can still send the plan back
     assert.equal(seen.dispatchedIn, '/repo');
     assert.deepEqual(planned.tasks, ['TASK-5', 'TASK-6', 'TASK-7']);
     assert.equal(planned.into, 'main');
+    assert.equal(planned.slug, S);
     await handle.signal(approveTasksSignal, ['TASK-5', 'TASK-6']); // you say no to TASK-7
 
     const reviewed = await waitForStep(handle, 'waiting for your merge decision');
     assert.deepEqual(seen.removed, [planName]);
-    assert.deepEqual(seen.built.sort(), ['/worktrees/task-5', '/worktrees/task-6']);
-    assert.deepEqual(seen.diffedIn, ['/repo']);
-    assert.deepEqual(reviewed.approvedBranches, ['agent/task-5', 'agent/task-6']);
+    assert.deepEqual(seen.built.sort(), [`/worktrees/${S}-task-5`, `/worktrees/${S}-task-6`]);
+    assert.deepEqual(seen.intoReview.sort(), [`agent/${S}/task-5`, `agent/${S}/task-6`]);
+    assert.equal(reviewed.reviewBranch, `agent/${S}/review`);
+    assert.deepEqual(reviewed.inReview, [`agent/${S}/task-5`]);
+    assert.deepEqual(reviewed.notMerged, [`agent/${S}/task-6: it conflicts with what's on agent/${S}/review already`]);
+    assert.deepEqual(seen.diffedIn, [`agent/${S}/review`]); // the review reads the review branch
+    assert.equal(reviewed.testsPass, true);
+    assert.equal(reviewed.approved, true);
+    assert.deepEqual(seen.fastForwarded, []); // nothing on your branch before you decide
     await handle.signal(decideMergeSignal, true);
 
     const result: PipelineStatus = await handle.result();
-    assert.deepEqual(seen.mergeTried.slice(2), ['agent/task-5', 'agent/task-6']);
-    assert.deepEqual(result.merged, ['agent/task-5']);
-    assert.deepEqual(result.notMerged, ['agent/task-6: it conflicts with main']);
-    assert.deepEqual(seen.removed.slice(1), ['task-5']); // the merged branch's worktree goes, the other one stays
-    assert.equal(result.testsPass, true);
+    assert.deepEqual(seen.fastForwarded, [`agent/${S}/review`]);
+    assert.deepEqual(result.merged, [`agent/${S}/task-5`]);
+    assert.deepEqual(seen.removed.slice(1), [`${S}-review`, `${S}-task-5`]); // the merged worktrees go, the other one stays
   });
 });
 
@@ -171,11 +181,10 @@ test('a loop that fails doesn’t stop the others, only the finished tasks are r
   const worker = await createWorker(seen, {
     runAgent: answers(async ({ workDir, mode, prompt }: AgentInput) => {
       if (prompt.includes('to judge this implement run') && prompt.includes('TASK-6')) return 'FAILED: the data isn’t there';
-      if (prompt.startsWith('Use the review skill')) return 'agent/task-5: APPROVE';
+      if (prompt.startsWith('Use the review skill')) return 'APPROVE';
       if (mode === 'write' && workDir?.includes('task-')) seen.built.push(workDir);
       return 'PASS';
     }),
-    branchDiffs: async (_repo: string, branches: string[]) => (seen.diffedIn.push(...branches), 'diffs'),
   });
   await worker.runUntil(async () => {
     const handle = await start();
@@ -183,9 +192,9 @@ test('a loop that fails doesn’t stop the others, only the finished tasks are r
     await handle.signal(approveTasksSignal, ['TASK-5', 'TASK-6']);
 
     const reviewed = await waitForStep(handle, 'waiting for your merge decision');
-    assert.deepEqual(seen.diffedIn, ['agent/task-5']);
+    assert.deepEqual(seen.intoReview, [`agent/${S}/task-5`]);
     assert.deepEqual(reviewed.unfinished, ['TASK-6: the data isn’t there']);
-    assert.deepEqual(reviewed.approvedBranches, ['agent/task-5']);
+    assert.deepEqual(reviewed.inReview, [`agent/${S}/task-5`]);
     await handle.signal(decideMergeSignal, false);
     await handle.result();
   });
@@ -209,11 +218,11 @@ test('when your checkout isn’t ready for the merge, it says why and waits for 
     }
     const waiting = await handle.query(pipelineStatus);
     assert.equal(waiting.step, 'waiting for your merge decision');
-    assert.equal(seen.mergeTried.length, 2); // only the plan agent's branch, at both checkpoints, nothing of the implement loops yet
+    assert.deepEqual(seen.fastForwarded, []); // your branch isn't touched yet
     await handle.signal(decideMergeSignal, true);
 
     const result: PipelineStatus = await handle.result();
-    assert.deepEqual(result.merged, ['agent/task-5']);
+    assert.deepEqual(result.merged, [`agent/${S}/task-5`]);
   });
 });
 
@@ -226,7 +235,7 @@ test('the pipeline adds up what every agent run cost, a failed loop’s too, and
       runs++;
       const run = (output: string) => ({ output, costUsd: 0.01, model: `claude-${model}-5-5` });
       if (prompt.includes('to judge this implement run') && prompt.includes('TASK-6')) return run('FAILED: the data isn’t there');
-      if (prompt.startsWith('Use the review skill')) return run('agent/task-5: APPROVE');
+      if (prompt.startsWith('Use the review skill')) return run('APPROVE');
       if (mode === 'write' && workDir?.includes('task-')) seen.built.push(workDir);
       return run('PASS');
     },
@@ -265,29 +274,31 @@ test('when an agent reports no cost, as Copilot, the pipeline’s cost is unknow
   });
 });
 
-test('unattended, it implements every ready task and merges what the review approved, without waiting for anyone', async () => {
-  const seen = newSeen();
-  const worker = await createWorker(seen, {
-    runAgent: answers(async ({ workDir, mode, prompt }: AgentInput) => {
-      if (prompt.startsWith('Use the review skill')) return 'agent/task-5: APPROVE\nagent/task-7: REJECT, no test';
-      if (mode === 'write' && workDir?.includes('task-')) seen.built.push(workDir);
-      return 'PASS';
-    }),
-    mergeBranch: async (_repo: string, branch: string) => (seen.mergeTried.push(branch), null),
-  });
-  await worker.runUntil(async () => {
-    const handle = await env.client.workflow.start('pipeline', {
-      taskQueue: 'test',
-      workflowId: `pipeline-test-${Math.random()}`,
-      args: [{ repoDir: '/repo', agent: 'claude', request: 'Show delays per airport', unattended: true }],
+test('unattended, it implements every ready task and merges the review branch if the review approved, without waiting for anyone', async () => {
+  for (const verdict of ['APPROVE', 'REJECT: TASK-7 has no test']) {
+    const seen = newSeen();
+    const worker = await createWorker(seen, {
+      runAgent: answers(async ({ workDir, mode, prompt }: AgentInput) => {
+        if (prompt.startsWith('Use the review skill')) return verdict;
+        if (mode === 'write' && workDir?.includes('task-')) seen.built.push(workDir);
+        return 'PASS';
+      }),
     });
-    const result: PipelineStatus = await handle.result(); // no signal sent
+    await worker.runUntil(async () => {
+      const handle = await env.client.workflow.start('pipeline', {
+        taskQueue: 'test',
+        workflowId: `pipeline-test-${Math.random()}`,
+        args: [{ repoDir: '/repo', agent: 'claude', request: 'Show delays per airport', unattended: true }],
+      });
+      const result: PipelineStatus = await handle.result(); // no signal sent
 
-    assert.deepEqual([...new Set(seen.built)].sort(), ['/worktrees/task-5', '/worktrees/task-6', '/worktrees/task-7']);
-    assert.deepEqual(result.merged, ['agent/task-5']);
-    assert.deepEqual(seen.mergeTried.slice(1), ['agent/task-5']); // the rejected and the unreviewed ones aren't tried
-    assert.equal(result.step, 'done');
-  });
+      assert.deepEqual([...new Set(seen.built)].sort(), [`/worktrees/${S}-task-5`, `/worktrees/${S}-task-6`, `/worktrees/${S}-task-7`]);
+      const approved = verdict === 'APPROVE';
+      assert.deepEqual(seen.fastForwarded, approved ? [`agent/${S}/review`] : []);
+      assert.deepEqual([...result.merged].sort(), approved ? [`agent/${S}/task-5`, `agent/${S}/task-7`] : []); // TASK-6 conflicts
+      assert.equal(result.step, 'done');
+    });
+  }
 });
 
 test('unattended, a checkout that can’t take the merge fails the pipeline instead of waiting', async () => {

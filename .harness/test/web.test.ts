@@ -21,7 +21,7 @@ const status = (step: PipelineStatus['step'], extra: Partial<PipelineStatus> = {
   tasks: ['TASK-1', 'TASK-3', 'TASK-7'],
   review: '',
   unfinished: [],
-  approvedBranches: [],
+  inReview: [],
   merged: [],
   notMerged: [],
   ...extra,
@@ -238,16 +238,17 @@ test('a task offers what you can do with it now, and the server refuses the rest
   const s: Snapshot = {
     ...implementing,
     loops: [
-      { workflowId: 'pipeline-TASK-1', task: 'TASK-1', state: 'done', merged: false }, // the pipeline's: merge it, never throw it away
+      { workflowId: 'pipeline-TASK-1', task: 'TASK-1', state: 'done', merged: false, inReview: true }, // the pipeline's: it merges it, into its review branch
       { workflowId: 'ralph-TASK-3', task: 'TASK-3', state: 'stopped' }, // its own, it left a branch: throw it away
     ],
   };
   const { act, task, done } = withActions(s, ['TASK-1', 'TASK-3']);
-  assert.deepEqual([task('TASK-1')?.merge, task('TASK-1')?.discard], [true, false]);
+  assert.deepEqual([task('TASK-1')?.merge, task('TASK-1')?.discard], [false, false]);
   assert.deepEqual([task('TASK-3')?.start, task('TASK-3')?.discard, task('TASK-3')?.branch], [true, true, 'agent/task-3']);
   assert.equal(task('TASK-9'), undefined);
   await assert.rejects(act({ kind: 'discard', task: 'TASK-1' }), /TASK-1 can't be thrown away now/);
   await assert.rejects(act({ kind: 'mergeBranch', task: 'TASK-3' }), /TASK-3 can't be merged now/);
+  await assert.rejects(act({ kind: 'mergeBranch', task: 'TASK-1' }), /TASK-1 can't be merged now/);
   await assert.rejects(act({ kind: 'ralph', task: 'TASK-2' }), /TASK-2 can't be started now/); // blocked
   assert.equal(await act({ kind: 'discard', task: 'TASK-3' }), 'Threw it away.');
   assert.deepEqual(done, ['remove ralph-TASK-3', 'discard TASK-3']);
@@ -268,3 +269,23 @@ test('with a GitLab token, a finished loop is shown as a merge request, without 
   assert.deepEqual(parseAction(JSON.stringify({ kind: 'mergeRequest', task: 'TASK-1' })), { kind: 'mergeRequest', task: 'TASK-1' });
 });
 
+
+test('the review branch shows as a merge request or a diff only once the review is done and waits for your merge decision', async () => {
+  const reviewed = { reviewBranch: 'agent/delays/review', slug: 'delays', inReview: ['agent/delays/task-1', 'agent/delays/task-3'], approved: true };
+  const at = (step: PipelineStatus['step']): Snapshot => ({ ...implementing, pipeline: { workflowId: 'pipeline', state: 'running', status: status(step, reviewed) } });
+  const early = withActions(at('reviewing'), [], true);
+  await assert.rejects(early.act({ kind: 'reviewMergeRequest', workflowId: 'pipeline' }), /no reviewed branch/);
+  await assert.rejects(early.act({ kind: 'reviewDiff', workflowId: 'pipeline' }), /no reviewed branch/);
+
+  const lecturer = withActions(at('waiting for your merge decision'), [], true);
+  assert.equal(await lecturer.act({ kind: 'reviewMergeRequest', workflowId: 'pipeline' }), 'Opened merge request !1.');
+  assert.deepEqual(lecturer.done, ['merge request agent/delays/review delays: TASK-1, TASK-3']);
+  const participant = withActions(at('waiting for your merge decision'));
+  assert.match(await participant.act({ kind: 'reviewMergeRequest', workflowId: 'pipeline' }), /needs a GitLab token/);
+  assert.equal(await participant.act({ kind: 'reviewDiff', workflowId: 'pipeline' }), 'Opened.');
+  assert.deepEqual(participant.done, ['diff agent/delays/review']);
+  assert.deepEqual(parseAction(JSON.stringify({ kind: 'reviewMergeRequest', workflowId: 'pipeline' })), { kind: 'reviewMergeRequest', workflowId: 'pipeline' });
+
+  const need = needs(at('waiting for your merge decision')).find((n) => n.kind === 'decideMerge');
+  assert.deepEqual(need && { branch: need.branch, tasks: need.tasks, approved: need.approved }, { branch: 'agent/delays/review', tasks: ['TASK-1', 'TASK-3'], approved: true });
+});

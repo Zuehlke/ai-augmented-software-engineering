@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { MockActivityEnvironment } from '@temporalio/testing';
-import { addWorktree, changesSince, mergeBranch, removeWorktree, requireCommitted } from '../src/activities/git';
+import { addWorktree, changesSince, fastForward, freeSlug, mergeBranch, mergeInto, removeWorktree, requireCommitted } from '../src/activities/git';
+import { slugOf } from '../src/config';
 import type { Changes } from '../src/types/pipeline';
 
 // The git activities on a real repository: two loops' branches, the way the implement loops leave them
@@ -42,6 +43,44 @@ test('the pipeline rebases the branches one after the other, without merge commi
   assert.equal(run(dir, 'status', '--porcelain'), '');
   assert.equal(run(path.join(dir, '.harness/worktrees/task-7'), 'status', '--porcelain'), '');
   assert.equal(await env.run(mergeBranch, dir, 'agent/task-6', 'main'), null); // a retry finds it already in
+});
+
+test('the finished tasks are merged into the review branch, a merge commit each, a conflict left out, then your branch fast-forwards to it', async () => {
+  const dir = repo();
+  const env = new MockActivityEnvironment();
+  const review: string = await env.run(addWorktree, dir, 'delays-review', 'agent/delays/review', run(dir, 'rev-parse', 'HEAD'), true);
+  assert.equal(await env.run(mergeInto, review, 'agent/task-5'), null);
+  assert.equal(await env.run(mergeInto, review, 'agent/task-6'), null);
+  assert.equal(await env.run(mergeInto, review, 'agent/task-7'), "it conflicts with what's on agent/delays/review already"); // b.txt, like task-5
+  assert.equal(run(review, 'status', '--porcelain'), '');
+  assert.equal(await env.run(mergeInto, review, 'agent/task-6'), null); // a retry finds it already in
+  assert.equal(run(review, 'log', '--first-parent', '--format=%s'), 'Merge agent/task-6\nMerge agent/task-5\nStart');
+
+  assert.equal(await env.run(fastForward, dir, 'main', 'agent/delays/review'), null);
+  assert.equal(run(dir, 'rev-parse', 'main'), run(dir, 'rev-parse', 'agent/delays/review'));
+});
+
+test('your branch moved since the tasks started: it doesn’t fast-forward, and says so', async () => {
+  const dir = repo();
+  const env = new MockActivityEnvironment();
+  const review: string = await env.run(addWorktree, dir, 'delays-review', 'agent/delays/review', run(dir, 'rev-parse', 'HEAD'), true);
+  await env.run(mergeInto, review, 'agent/task-5');
+  writeFileSync(path.join(dir, 'd.txt'), 'yours\n');
+  run(dir, 'add', '.');
+  run(dir, 'commit', '-qm', 'Yours');
+  assert.match(String(await env.run(fastForward, dir, 'main', 'agent/delays/review')), /main moved since the tasks started/);
+  assert.equal(run(dir, 'log', '-1', '--format=%s'), 'Yours');
+});
+
+test('a pipeline names its branches after the request, and never reuses an earlier pipeline’s', async () => {
+  assert.equal(slugOf('Show delays per airport, sorted by delay!'), 'show-delays-per-airport-sorted');
+  assert.equal(slugOf('???'), 'request');
+  const dir = repo();
+  const env = new MockActivityEnvironment();
+  assert.equal(await env.run(freeSlug, dir, 'delays'), 'delays');
+  run(dir, 'branch', 'agent/delays/plan');
+  assert.equal(await env.run(freeSlug, dir, 'delays'), 'delays-2');
+  assert.equal(await env.run(freeSlug, dir, 'task-5'), 'task-5-2'); // agent/task-5 is a loop's of its own
 });
 
 test('it only merges into the branch you started on, and not over your uncommitted changes', async () => {

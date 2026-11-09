@@ -126,10 +126,12 @@ export async function merge(client: Client, decision?: boolean): Promise<number>
     return 1;
   }
   for (const line of status.unfinished) console.log(`Not finished, not reviewed: ${line}`);
+  for (const line of status.notMerged) console.log(`Not in the review branch: ${line}`);
+  console.log(`${status.reviewBranch} brings ${status.inReview.join(' ')}. The tests on it: ${status.testsPass ? 'pass' : 'FAIL'}`);
   console.log(status.review);
 
-  // Checkpoint 2
-  const yes = decision ?? (await ask(`Merge ${status.approvedBranches.join(' ') || 'nothing'} into ${status.into}, rebased and fast-forwarded?`));
+  // Checkpoint 3
+  const yes = decision ?? (await ask(`The review says ${status.approved ? 'APPROVE' : 'REJECT'}. Fast-forward ${status.into} to ${status.reviewBranch}?`));
   await handle.signal(decideMergeSignal, yes);
   if (!yes) {
     console.log('Not merged.');
@@ -145,9 +147,7 @@ export async function merge(client: Client, decision?: boolean): Promise<number>
   console.log(`Merged: ${result.merged.join(' ') || 'none'}`);
   for (const line of result.notMerged) console.log(`Not merged: ${line}`);
   for (const line of result.unfinished) console.log(`Not finished: ${line}`);
-  if (result.testsPass === undefined) return 0; // nothing merged, nothing to test
-  console.log(`Tests after the merge: ${result.testsPass ? 'pass' : 'FAIL'}`);
-  return result.testsPass ? 0 : 1;
+  return result.merged.length ? 0 : 1;
 }
 
 // Asks the pipeline for its status until `done` says it's far enough

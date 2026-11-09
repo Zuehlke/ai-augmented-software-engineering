@@ -31,8 +31,11 @@ export const {
   addWorktree,
   removeWorktree,
   requireCommitted,
-  branchDiffs,
+  branchDiff,
+  freeSlug,
   mergeBranch,
+  mergeInto,
+  fastForward,
 } = proxyActivities<typeof activities>({
   startToCloseTimeout: '20 minutes',
   heartbeatTimeout: '1 minute',

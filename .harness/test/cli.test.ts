@@ -13,7 +13,7 @@ const status = (step: PipelineStatus['step'], extra: Partial<PipelineStatus> = {
   tasks: ['TASK-1', 'TASK-3'],
   review: '',
   unfinished: [],
-  approvedBranches: [],
+  inReview: [],
   merged: [],
   notMerged: [],
   ...extra,

@@ -135,7 +135,7 @@ function renderPipeline() {
   const implement = state.ready.length ? `<button type="button" class="btn run" id="implement" ${cmd('flows ralph <task>', 'A loop of its own, on one ready task')}>Implement a task…</button>` : '';
   const STATE = { running: '● running', you: '⚑ needs you', failed: '✗ failed', done: '✓ done', stopped: '– stopped' };
   draw($('loops'), state.loops.length
-    ? state.loops.map((l, i) => `<button type="button" class="loop ${l.state}" data-loop="${i}" ${cmd(`flows status ${l.workflowId}`, 'What this loop is doing')}><span class="id">${esc(l.task)}</span><span class="tt">${esc(l.title)}</span><span class="st">${STATE[l.state]}</span><span class="id">${l.run ? `run ${l.run}` : ''}</span><span class="note">${esc(l.question ? 'the judge asks a question' : l.failure ?? (l.merged === false ? 'not merged' : l.merged ? 'merged' : ''))}</span></button>`).join('') + (implement ? `<div>${implement}</div>` : '')
+    ? state.loops.map((l, i) => `<button type="button" class="loop ${l.state}" data-loop="${i}" ${cmd(`flows status ${l.workflowId}`, 'What this loop is doing')}><span class="id">${esc(l.task)}</span><span class="tt">${esc(l.title)}</span><span class="st">${STATE[l.state]}</span><span class="id">${l.run ? `run ${l.run}` : ''}</span><span class="note">${esc(l.question ? 'the judge asks a question' : l.failure ?? (l.inReview ? 'in review' : l.merged === false ? 'not merged' : l.merged ? 'merged' : ''))}</span></button>`).join('') + (implement ? `<div>${implement}</div>` : '')
     : `<div class="empty"><span>No loops yet. Approve a plan, or implement a ready task on its own.</span>${implement}</div>`);
 
   // The worker's output follows the new lines, unless you scrolled up to read
@@ -255,8 +255,14 @@ function openNeed(need) {
       [['Send back…', 'you', () => revise(need, 'plan'), 'flows revise plan "<feedback>"'], ['Approve', 'primary', () => act({ kind: 'approvePlan', workflowId, tasks: tasks() }), 'flows approve plan']]);
   } else if (need.kind === 'decideMerge') {
     const problem = need.problem ? `<p class="problem">It didn't merge: ${esc(need.problem)}. Then decide again.</p>` : '';
-    openDialog('⚑ Merge?', `<p class="dim">The review agent says:</p><pre>${esc(need.verdicts.join('\n'))}</pre>${problem}<p>Merge ${esc(need.branches.join(', ') || 'nothing')} into the branch you're on? Each one is rebased onto it and fast-forwarded, without a merge commit. The tests run after.</p>`,
-      [["Don't merge", '', () => act({ kind: 'decideMerge', workflowId, yes: false }), 'flows merge'], ['Merge', 'primary', () => act({ kind: 'decideMerge', workflowId, yes: true }), 'flows merge']]);
+    const left = need.notMerged.length ? `<p class="dim">Not in it: ${esc(need.notMerged.join('; '))}</p>` : '';
+    const tests = need.testsPass ? 'The tests pass on it.' : '<b>The tests fail on it.</b>';
+    // The lecturers' demo: with GITLAB_TOKEN, the reviewed branch shows as a merge request on GitLab
+    const show = state.mergeRequests
+      ? ['Create merge request', '', () => act({ kind: 'reviewMergeRequest', workflowId }), '']
+      : ['Diff in IDE', '', () => act({ kind: 'reviewDiff', workflowId }), `git diff ${need.into}...${need.branch}`];
+    openDialog('⚑ Merge?', `<p><b>${esc(need.branch)}</b> brings ${esc(need.tasks.join(', '))}, each merged in once its loop was done. ${tests}</p>${left}<p class="dim">The review agent says:</p><pre>${esc(need.verdict.join('\n'))}</pre>${problem}<p>Merge it into ${esc(need.into)}? ${esc(need.into)} is fast-forwarded to it, with the tasks' merge commits.</p>`,
+      [show, ["Don't merge", '', () => act({ kind: 'decideMerge', workflowId, yes: false }), 'flows merge'], ['Merge', 'primary', () => act({ kind: 'decideMerge', workflowId, yes: true }), 'flows merge']]);
   } else if (need.kind === 'answer') {
     openDialog(`⚑ The judge in ${workflowId} asks`, `<p>${esc(need.question)}</p><textarea id="answer" aria-label="Your answer" placeholder="Your answer, the next run gets it"></textarea>`,
       [['Send', 'primary', () => act({ kind: 'answer', workflowId, text: $('answer').value }), `flows answer ${workflowId} "<answer>"`]]);
@@ -284,7 +290,7 @@ async function openTask(id) {
   if (need) buttons.push([ACTION[need.kind], 'you', () => openNeed(need)]);
   if (t.merge) {
     const show = t.mergeRequest ? ['Create merge request', '', () => act({ kind: 'mergeRequest', task: id })] : ['Diff in IDE', '', () => act({ kind: 'diff', task: id })];
-    buttons.push(show, ['Merge into your branch', 'primary', () => act({ kind: 'mergeBranch', task: id })]);
+    buttons.push(show, [`Merge into ${state.branch || 'your branch'}`, 'primary', () => act({ kind: 'mergeBranch', task: id })]);
   }
   if (t.discard) {
     const confirm = () => openDialog(`Throw away ${id}?`, `<p>Removes its worktree ${esc(t.worktree)} and deletes ${esc(t.branch)}. The next loop on the task starts fresh.</p>`, [['Throw away', 'primary', () => act({ kind: 'discard', task: id })]], "Don't");

@@ -27,6 +27,23 @@ export function branchOf(task: string): string {
   return `agent/${worktreeName(task)}`;
 }
 
+// The pipeline names its branches after the feature request: agent/<slug>/plan for the research, design and plan
+// agents, agent/<slug>/task-5 for a task's loop, agent/<slug>/review where the finished tasks come together. Each
+// in the worktree .harness/worktrees/<slug>-plan, <slug>-task-5, <slug>-review.
+export function pipelineBranch(slug: string, part: string): string {
+  return `agent/${slug}/${part}`;
+}
+
+export function pipelineWorktree(slug: string, part: string): string {
+  return `${slug}-${part}`;
+}
+
+// The slug of a feature request: its first words, lowercase, with dashes. "Show delays per airport" → show-delays-per-airport
+export function slugOf(request: string): string {
+  const words = request.toLowerCase().normalize('NFKD').replace(/[^a-z0-9\s-]/g, '').split(/[\s-]+/).filter(Boolean);
+  return words.slice(0, 5).join('-').slice(0, 40).replace(/-+$/, '') || 'request';
+}
+
 export type Agent = 'claude' | 'copilot';
 
 // The model family of a role, as the alias `claude --model` takes: it always resolves to the latest version.

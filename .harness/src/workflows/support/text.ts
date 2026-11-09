@@ -2,8 +2,8 @@
 import type { Verdict } from '../../types/pipeline';
 
 // Every agent that judges ends its answer with a verdict line: a keyword, then the reason. For example
-// `RETRYABLE: add a test` from a judge. The pipeline's review puts the branch in front: `agent/task-5: REJECT: <reason>`. This finds the last such line, so the agent can think out
-// loud before it. Undefined if there is none.
+// `RETRYABLE: add a test` from a judge, `REJECT: <reason>` from the review. A subject goes in front of it, if given. This finds the last such line, so the
+// agent can think out loud before it. Undefined if there is none.
 export function findVerdict<K extends string>(answer: string, keywords: readonly K[], subject?: string): { kind: K; reason: string } | undefined {
   const prefix = subject ? `${subject.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:\\s*` : '';
   const pattern = new RegExp(`^${prefix}(${keywords.join('|')})\\b[\\s:,]*(.*)$`);

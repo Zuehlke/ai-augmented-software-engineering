@@ -59,22 +59,22 @@ export const BOXES: Box[] = [
   {
     stage: 2, name: 'Implement', who: 'agent', role: 'implement', runs: MAX_RUNS, check: 'tests, judge', steps: ['implementing'], many: true,
     command: 'flows ralph <task>\nflows ralph <task> --runs 1',
-    note: 'One loop per task, each in its own worktree. The pipeline starts one per approved task',
+    note: 'One loop per task, each in its own worktree. The pipeline starts one per approved task, and merges each finished one into its review branch',
   },
   {
     stage: 3, name: 'Review', who: 'agent', role: 'review', steps: ['reviewing'],
     command: 'flows merge',
-    note: 'Runs inside the pipeline. flows merge waits for its verdicts',
+    note: 'Runs inside the pipeline, on the review branch, after the tests. flows merge waits for its verdict',
   },
   {
     stage: 3, name: 'Merge', who: 'you', steps: ['waiting for your merge decision'], checkpoint: 'merge',
     command: 'flows merge',
-    note: 'You decide whether to merge what the review approved',
+    note: 'You decide whether to merge the review branch, with the review\'s verdict',
   },
   {
-    stage: 3, name: 'Merge', who: 'code', check: 'tests', steps: ['merging'],
+    stage: 3, name: 'Merge', who: 'code', steps: ['merging'],
     command: '',
-    note: 'Plain code, no agent: rebases each approved branch onto yours, then runs the tests',
+    note: 'Plain code, no agent: fast-forwards your branch to the review branch',
   },
 ];
 

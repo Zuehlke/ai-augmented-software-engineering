@@ -39,7 +39,7 @@ works is checked by a judge with the `judge` skill, which reads only the checks 
 | implement, the Ralph loop | `implement` | Sonnet | `ralph.ts` | `flows ralph` |
 | judge, of the four above | `judge` | Opus | `phase.ts` | |
 | review | `review` | Opus | `pipeline.ts` | `flows merge` |
-| merge | none: rebase and fast-forward | none | `pipeline.ts`, `lib/git.ts` | `flows merge` |
+| merge | none: fast-forward to the review branch | none | `pipeline.ts`, `activities/git.ts` | `flows merge` |
 
 The model is a family (`opus`, `sonnet`, `haiku`), which `claude --model` resolves to its latest version.
 `MODELS` in `src/config.ts` sets it per role: the roles that run once and shape everything after them
@@ -61,8 +61,10 @@ A *phase* is one role's agent at work: it runs, a judge checks the run, until th
 task is `done`, and stops when 3 runs in a row are rejected, by a plain-code check or by the judge. 30 runs
 are a backstop, `--runs` lowers it.
 
-The pipeline goes once through dispatch, implement, review and merge. The review is a gate: a branch it rejects
-isn't merged, and the reason is in the result. Dispatch runs once. It picks the tasks marked `ready`, and the blocked ones whose
+The pipeline goes once through dispatch, implement, review and merge. Its branches are named after the request:
+`agent/<slug>/plan` for research, design and plan, `agent/<slug>/task-5` per loop, and `agent/<slug>/review`, where
+each finished task is merged. The review reads the review branch, and is a gate: if it rejects it, nothing is
+merged, and the reason is in the result. Merging fast-forwards your branch to the review branch. Dispatch runs once. It picks the tasks marked `ready`, and the blocked ones whose
 `blocked_by` tasks are done already, from an earlier pipeline. A task that waits for a task of this pipeline, or
 has a `blocked_reason`, something outside the repo, doesn't start: it's reported as unfinished, and starts in a later
 pipeline, or when you mark it `ready`. Attended, the pipeline asks for

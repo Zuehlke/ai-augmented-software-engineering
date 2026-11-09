@@ -107,7 +107,7 @@ export async function watch(address: string, repoDir: string, agent: Agent): Pro
   const page = actions(repoDir, () => snapshot, workflows, repo, agent, saveAgent);
 
   const server = http.createServer(handler({
-    state: () => pageState(snapshot, git(repoDir, 'rev-parse', '--abbrev-ref', 'HEAD'), page.agent()),
+    state: () => pageState(snapshot, git(repoDir, 'rev-parse', '--abbrev-ref', 'HEAD'), page.agent(), repo.mergeRequests),
     task: page.task,
     act: (body) => page.act(parseAction(body)),
   }));
@@ -130,7 +130,7 @@ export function wiring(repoDir: string, temporal: () => Client): { workflows: Wo
     discardBranch: (task) => discardBranch(repoDir, task),
     mergeIntoYours: (branch) => mergeIntoYours(repoDir, branch),
     openDiff: (branch) => openDiff(repoDir, branch),
-    // Only the lecturers set GITLAB_TOKEN: they show a loop's work as a merge request, everyone else as a diff
+    // Only the lecturers set GITLAB_TOKEN: they show a branch as a merge request, everyone else as a diff
     createMergeRequest: (branch, title) => createMergeRequest(repoDir, branch, title, { token: process.env.GITLAB_TOKEN ?? '' }),
     mergeRequests: !!process.env.GITLAB_TOKEN,
     hasBranch: (task) => git(repoDir, 'rev-parse', '--verify', '--quiet', branchOf(task)) !== undefined,
