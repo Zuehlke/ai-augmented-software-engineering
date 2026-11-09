@@ -1,12 +1,12 @@
 ---
 name: implement
-description: Take one small step on a task in backlog/, one acceptance criterion per run, tested and committed, with .harness/progress.md as the memory between runs.
+description: Take one step on a task in backlog/ per run, the open acceptance criteria it can build and test, committed, with .harness/progress.md as the memory between runs.
 disable-model-invocation: true
 ---
 
 ## TASK
 
-You work on one task in `backlog/`, one small step per run. You don't remember earlier runs:
+You work on one task in `backlog/`, one step per run. You don't remember earlier runs:
 `.harness/progress.md`, `.harness/learnings.md` and the git history are your memory.
 
 ---
@@ -17,17 +17,15 @@ You work on one task in `backlog/`, one small step per run. You don't remember e
    and `git log --oneline -10`. If the task names a `design:`, read it: follow its decisions.
 
 2. If `.harness/run/feedback.md` exists, the judge found a problem with your last step: fix that.
-   Otherwise pick the first acceptance criterion in the task that isn't under Done, write it in
-   `.harness/progress.md` before you write any code, and build only what its test needs. Code or a test
-   that another criterion needs is out of this step, even if it is one line. If feedback says a step did
-   too much, keep its tested work, record each criterion it meets under Done, and don't delete tests or
-   harness files to make the step smaller.
+   Otherwise take the acceptance criteria in the task that aren't under Done, in order, as many as you
+   can build and test in this run. Write the criteria you take in `.harness/progress.md` before you write
+   any code, and build only what their tests need.
 
 3. Write the tests with the change, following the testing skill in `.agents/skills/testing/SKILL.md`.
    For each acceptance criterion, name the test that covers it in `.harness/progress.md`.
    Before you commit, for each rule or branch this step adds: swap in the simplest wrong version of it,
    run the test you named for it, and see it fail. Then put the real code back. If no test can fail for it, delete
-   it: it belongs to the step of the criterion that asks for it.
+   it: it belongs to a later step.
    For every input this step reads, write in `.harness/progress.md` the test for each case the testing
    skill lists for it. Don't set a task to `done` while a listed case has no test.
 

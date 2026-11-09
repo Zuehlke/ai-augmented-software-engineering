@@ -57,7 +57,7 @@ Every workflow adds up what its agent runs cost, as Claude reports it, and which
 is unknown.
 
 A *phase* is one role's agent at work: it runs, a judge checks the run, until the judge says PASS
-(`phase.ts`). The Ralph loop is a phase of many steps, one acceptance criterion each. It goes on until the
+(`phase.ts`). The Ralph loop is a phase of many steps, each with the acceptance criteria the agent can build and test in one run. It goes on until the
 task is `done`, and stops when 3 runs in a row are rejected, by a plain-code check or by the judge. 30 runs
 are a backstop, `--runs` lowers it.
 

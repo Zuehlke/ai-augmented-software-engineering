@@ -6,7 +6,7 @@ import { runPhase } from './phase';
 import { ralphStatus } from './signals';
 import { keepingUsage, usageOnly } from './support/usage';
 
-// Ralph is one phase: the agent takes one small step per run, until the task is done. It stops when 3 runs
+// Ralph is one phase: the agent takes one step per run, the criteria it can build and test, until the task is done. It stops when 3 runs
 // in a row are rejected, or after 30 runs, a backstop.
 // One run in `flows watch` (or `--runs 1`) sets maxRuns to 1. Returns whether the task is done, and what its runs cost.
 export async function ralph(input: RalphInput): Promise<RalphResult> {
