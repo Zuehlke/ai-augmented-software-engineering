@@ -48,28 +48,28 @@ export interface MergeRequestOptions {
   pushTo?: string; // where to push instead of the GitLab remote, for the tests
 }
 
-// Create merge request in a task's dialog, for the lecturers' demo: pushes the branch you're on as demo/<it> and the
-// loop's branch as demo/<branch>, then opens a merge request between the two. Under demo/, so a merge in GitLab never
-// changes a lab branch. Says what it did, with the merge request's link, or what's missing.
+// Create merge request in a task's dialog, for the lecturers' demo: pushes the loop's branch and opens a merge request
+// from it into the branch you're on, as that branch is on GitLab. Your branch itself is never pushed. Says what it did,
+// with the merge request's link, or what's missing.
 export async function createMergeRequest(repoDir: string, branch: string, title: string, options: MergeRequestOptions): Promise<string> {
   const host = options.host ?? GITLAB_HOST;
   const project = gitlabProject(repoDir, host);
   if (!project) return `This checkout has no remote on ${host}, so there's nowhere to open a merge request.`;
   const into = git(repoDir, 'rev-parse', '--abbrev-ref', 'HEAD').trim();
-  const [source, target] = [`demo/${branch}`, `demo/${into}`];
+  const [source, target] = [branch, into];
 
   // The token goes to git as an HTTP header in the environment, so it's neither in the command line nor in .git/config
   const pushTo = options.pushTo ?? `https://${host}/${project}.git`;
   const header = `Authorization: Basic ${Buffer.from(`oauth2:${options.token}`).toString('base64')}`;
   try {
-    execFileSync('git', ['push', '--force', '--quiet', pushTo, `HEAD:refs/heads/${target}`, `${branch}:refs/heads/${source}`], {
+    execFileSync('git', ['push', '--force', '--quiet', pushTo, `${source}:refs/heads/${source}`], {
       cwd: repoDir,
       stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.extraHeader', GIT_CONFIG_VALUE_0: header },
     });
   } catch (err) {
     const why = String((err as { stderr?: Buffer }).stderr ?? '').trim().split('\n').pop();
-    return `Couldn't push ${source} and ${target} to ${host}: ${why || 'git push failed'}. Does GITLAB_TOKEN have the api scope?`;
+    return `Couldn't push ${source} to ${host}: ${why || 'git push failed'}. Does GITLAB_TOKEN have the api scope?`;
   }
 
   const api = `https://${host}/api/v4/projects/${encodeURIComponent(project)}/merge_requests`;
@@ -86,7 +86,7 @@ export async function createMergeRequest(repoDir: string, branch: string, title:
     const [mr] = open.ok ? ((await open.json()) as { iid: number; web_url: string }[]) : [];
     if (mr) return `Merge request !${mr.iid} was already open, now with the latest push: ${mr.web_url}`;
   }
-  return `Pushed ${source} and ${target}, but ${host} didn't open the merge request (${created.status}). Open it by hand from ${source} into ${target}.`;
+  return `Pushed ${source}, but ${host} didn't open the merge request into ${target} (${created.status}). Is ${target} on ${host}? Open it by hand from ${source} into ${target}.`;
 }
 
 // The GitLab project of the remote on that host, for example ai-augmented-software-engineering/lab

@@ -81,10 +81,15 @@ test('the diff opens in the IDE, one side-by-side diff per file the branch chang
   assert.match(openDiff(dir, 'agent/task-5', 'no-such-ide'), /^Couldn't open the IDE/);
 });
 
-test('a merge request pushes both branches under demo/ and opens one between them, or finds the open one', async () => {
+test('a merge request pushes the loop\'s branch and opens one into yours as GitLab has it, or finds the open one', async () => {
   const dir = repo();
   const remote = mkdtempSync(path.join(os.tmpdir(), 'gitlab-'));
   run(remote, 'init', '-q', '--bare');
+  run(dir, 'push', '-q', remote, 'main');
+  const remoteMain = run(remote, 'rev-parse', 'main');
+  writeFileSync(path.join(dir, 'b.txt'), 'not pushed\n');
+  run(dir, 'add', '.');
+  run(dir, 'commit', '-qm', 'Only local');
   run(dir, 'remote', 'add', 'origin', 'https://codehub.zuehlke.com/ai-augmented-software-engineering/lab.git');
   // A fake GitLab API: the first POST opens !7, the next one finds it open already
   const calls: { url: string; method: string; body?: Record<string, unknown> }[] = [];
@@ -98,16 +103,15 @@ test('a merge request pushes both branches under demo/ and opens one between the
 
   assert.equal(
     await createMergeRequest(dir, 'agent/task-5', 'TASK-5 Change a', options),
-    'Opened merge request !7 from demo/agent/task-5 into demo/main: https://codehub.zuehlke.com/ai-augmented-software-engineering/lab/-/merge_requests/7',
+    'Opened merge request !7 from agent/task-5 into main: https://codehub.zuehlke.com/ai-augmented-software-engineering/lab/-/merge_requests/7',
   );
-  assert.equal(run(remote, 'rev-parse', 'demo/main'), run(dir, 'rev-parse', 'main'));
-  assert.equal(run(remote, 'rev-parse', 'demo/agent/task-5'), run(dir, 'rev-parse', 'agent/task-5'));
-  assert.equal(run(remote, 'branch', '--list', 'main'), ''); // never a lab branch itself
+  assert.equal(run(remote, 'rev-parse', 'agent/task-5'), run(dir, 'rev-parse', 'agent/task-5'));
+  assert.equal(run(remote, 'rev-parse', 'main'), remoteMain); // your branch is never pushed
   assert.equal(calls[0].url, 'https://codehub.zuehlke.com/api/v4/projects/ai-augmented-software-engineering%2Flab/merge_requests');
-  assert.deepEqual(calls[0].body, { source_branch: 'demo/agent/task-5', target_branch: 'demo/main', title: 'TASK-5 Change a', remove_source_branch: true });
+  assert.deepEqual(calls[0].body, { source_branch: 'agent/task-5', target_branch: 'main', title: 'TASK-5 Change a', remove_source_branch: true });
 
   assert.match(await createMergeRequest(dir, 'agent/task-5', 'TASK-5 Change a', options), /^Merge request !7 was already open/);
-  assert.match(calls[2].url, /\?state=opened&source_branch=demo%2Fagent%2Ftask-5&target_branch=demo%2Fmain$/);
+  assert.match(calls[2].url, /\?state=opened&source_branch=agent%2Ftask-5&target_branch=main$/);
   assert.doesNotMatch(run(dir, 'config', '--list'), /extraheader|secret/i); // the token never lands in .git/config
 });
 
