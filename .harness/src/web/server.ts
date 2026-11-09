@@ -17,7 +17,7 @@ import { saveAgent } from '../lib/agent';
 import type { Repo, TaskView, Workflows } from './actions';
 import { actions, BadAction, parseAction } from './actions';
 import { collect } from './collect';
-import { discardBranch, mergeIntoYours, openDiff } from './merge';
+import { createMergeRequest, discardBranch, mergeIntoYours, openDiff } from './merge';
 import type { Snapshot } from './view-model';
 import type { PageState } from './state';
 import { pageState } from './state';
@@ -112,6 +112,9 @@ export async function watch(address: string, repoDir: string, agent: Agent): Pro
     discardBranch: (task) => discardBranch(repoDir, task),
     mergeIntoYours: (branch) => mergeIntoYours(repoDir, branch),
     openDiff: (branch) => openDiff(repoDir, branch),
+    // Only the lecturers set GITLAB_TOKEN: they show a loop's work as a merge request, everyone else as a diff
+    createMergeRequest: (branch, title) => createMergeRequest(repoDir, branch, title, { token: process.env.GITLAB_TOKEN ?? '' }),
+    mergeRequests: !!process.env.GITLAB_TOKEN,
     hasBranch: (task) => git(repoDir, 'rev-parse', '--verify', '--quiet', branchOf(task)) !== undefined,
   };
   const page = actions(repoDir, () => snapshot, workflows, repo, agent, saveAgent);

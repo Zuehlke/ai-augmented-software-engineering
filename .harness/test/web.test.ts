@@ -191,7 +191,7 @@ test('an action is checked before anything happens: its kind, its fields, the ta
 });
 
 // The actions with fakes: a backlog in a temporary folder, Temporal and git that only say what they were asked
-function withActions(s: Snapshot, branches: string[] = []) {
+function withActions(s: Snapshot, branches: string[] = [], mergeRequests = false) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'watch-'));
   mkdirSync(path.join(dir, 'backlog'));
   for (const t of s.backlog) writeFileSync(path.join(dir, 'backlog', `${t.id}-x.md`), `# ${t.title}\n`);
@@ -205,6 +205,8 @@ function withActions(s: Snapshot, branches: string[] = []) {
     discardBranch: (task: string) => (done.push(`discard ${task}`), 'Threw it away.'),
     mergeIntoYours: async (branch: string) => (done.push(`merge ${branch}`), 'Rebased.'),
     openDiff: (branch: string) => (done.push(`diff ${branch}`), 'Opened.'),
+    createMergeRequest: async (branch: string, title: string) => (done.push(`merge request ${branch} ${title}`), 'Opened merge request !1.'),
+    mergeRequests,
     hasBranch: (task: string) => branches.includes(task),
   };
   return { ...actions(dir, () => s, workflows, repo, 'claude', (agent) => void done.push(`save ${agent}`)), done };
@@ -249,5 +251,20 @@ test('a task offers what you can do with it now, and the server refuses the rest
   await assert.rejects(act({ kind: 'ralph', task: 'TASK-2' }), /TASK-2 can't be started now/); // blocked
   assert.equal(await act({ kind: 'discard', task: 'TASK-3' }), 'Threw it away.');
   assert.deepEqual(done, ['remove ralph-TASK-3', 'discard TASK-3']);
+});
+
+test('with a GitLab token, a finished loop is shown as a merge request, without one as a diff', async () => {
+  const s: Snapshot = { ...implementing, loops: [{ workflowId: 'ralph-TASK-1', task: 'TASK-1', state: 'done', merged: false }] };
+  const lecturer = withActions(s, ['TASK-1'], true);
+  assert.equal(lecturer.task('TASK-1')?.mergeRequest, true);
+  assert.equal(await lecturer.act({ kind: 'mergeRequest', task: 'TASK-1' }), 'Opened merge request !1.');
+  assert.deepEqual(lecturer.done, [`merge request agent/task-1 TASK-1 ${s.backlog.find((t) => t.id === 'TASK-1')!.title}`]);
+  await assert.rejects(lecturer.act({ kind: 'mergeRequest', task: 'TASK-2' }), /TASK-2 can't be merged now/);
+
+  const participant = withActions(s, ['TASK-1']);
+  assert.equal(participant.task('TASK-1')?.mergeRequest, false);
+  assert.match(await participant.act({ kind: 'mergeRequest', task: 'TASK-1' }), /needs a GitLab token: GITLAB_TOKEN/);
+  assert.deepEqual(participant.done, []);
+  assert.deepEqual(parseAction(JSON.stringify({ kind: 'mergeRequest', task: 'TASK-1' })), { kind: 'mergeRequest', task: 'TASK-1' });
 });
 

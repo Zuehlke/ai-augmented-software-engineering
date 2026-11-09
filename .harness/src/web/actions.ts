@@ -21,6 +21,7 @@ type Action =
   | { kind: 'discard'; task: string } // throws a loop's work away: its workflow, worktree and branch
   | { kind: 'mergeBranch'; task: string } // a finished loop's branch, rebased onto yours
   | { kind: 'diff'; task: string } // what a loop's branch brings, in the IDE
+  | { kind: 'mergeRequest'; task: string } // what a loop's branch brings, as a merge request on GitLab: the lecturers' demo
   | { kind: 'delete'; workflowId: string } // a failed workflow, out of Temporal's list
   | { kind: 'agent'; agent: Agent }; // the agent what you start next runs with
 
@@ -63,6 +64,7 @@ export function parseAction(body: string): Action {
     case 'discard':
     case 'mergeBranch':
     case 'diff':
+    case 'mergeRequest':
       return { kind: a.kind, task: task() };
     case 'agent':
       if (a.agent !== 'claude' && a.agent !== 'copilot') throw new BadAction('The agent is claude or copilot.');
@@ -87,6 +89,8 @@ export interface Repo {
   discardBranch(task: string): string;
   mergeIntoYours(branch: string): Promise<string>;
   openDiff(branch: string): string;
+  createMergeRequest(branch: string, title: string): Promise<string>;
+  mergeRequests: boolean; // GITLAB_TOKEN is set: Create merge request instead of Diff in IDE
   hasBranch(task: string): boolean;
 }
 
@@ -100,6 +104,7 @@ export interface TaskView {
   worktree: string; // .harness/worktrees/<task>
   start: boolean; // ready, and no loop works on it: start one
   merge: boolean; // its loop is done, its branch isn't merged
+  mergeRequest: boolean; // with merge: show it as a merge request on GitLab, not as a diff in the IDE
   discard: boolean; // a loop of its own left work: throw it away. Never a pipeline's: the pipeline merges it.
 }
 
@@ -128,6 +133,7 @@ export function actions(repoDir: string, snapshot: () => Snapshot, workflows: Wo
       worktree: `.harness/worktrees/${worktreeName(id)}`,
       start: found.status === 'ready' && loop?.state !== 'running' && loop?.state !== 'you',
       merge: loop?.state === 'done' && loop.merged === false,
+      mergeRequest: repo.mergeRequests,
       discard: !inPipeline && (!!ownLoop(id) || repo.hasBranch(id)),
     };
   };
@@ -174,6 +180,11 @@ export function actions(repoDir: string, snapshot: () => Snapshot, workflows: Wo
       case 'diff':
         if (!repo.hasBranch(action.task)) throw new BadAction(`${action.task} has no branch ${branchOf(action.task)}.`);
         return repo.openDiff(branchOf(action.task));
+      case 'mergeRequest': {
+        allowed(action.task, 'merge');
+        if (!repo.mergeRequests) return 'Create merge request needs a GitLab token: GITLAB_TOKEN in .devcontainer/.env, then restart flows watch.';
+        return repo.createMergeRequest(branchOf(action.task), `${action.task} ${task(action.task)!.title}`);
+      }
       case 'delete':
         await workflows.remove(action.workflowId);
         return `Deleted ${action.workflowId}.`;

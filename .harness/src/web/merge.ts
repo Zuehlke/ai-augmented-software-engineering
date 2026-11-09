@@ -38,6 +38,67 @@ export function openDiff(repoDir: string, branch: string, code = 'code'): string
   return `Opened the diff of ${changes.length === 1 ? '1 file' : `${changes.length} files`} in the IDE${more}.`;
 }
 
+// The GitLab of the course, where the lecturers show a loop's work as a merge request
+export const GITLAB_HOST = 'codehub.zuehlke.com';
+
+export interface MergeRequestOptions {
+  token: string; // GITLAB_TOKEN in .devcontainer/.env, a token with the api scope
+  host?: string;
+  fetch?: typeof fetch;
+  pushTo?: string; // where to push instead of the GitLab remote, for the tests
+}
+
+// Create merge request in a task's dialog, for the lecturers' demo: pushes the branch you're on as demo/<it> and the
+// loop's branch as demo/<branch>, then opens a merge request between the two. Under demo/, so a merge in GitLab never
+// changes a lab branch. Says what it did, with the merge request's link, or what's missing.
+export async function createMergeRequest(repoDir: string, branch: string, title: string, options: MergeRequestOptions): Promise<string> {
+  const host = options.host ?? GITLAB_HOST;
+  const project = gitlabProject(repoDir, host);
+  if (!project) return `This checkout has no remote on ${host}, so there's nowhere to open a merge request.`;
+  const into = git(repoDir, 'rev-parse', '--abbrev-ref', 'HEAD').trim();
+  const [source, target] = [`demo/${branch}`, `demo/${into}`];
+
+  // The token goes to git as an HTTP header in the environment, so it's neither in the command line nor in .git/config
+  const pushTo = options.pushTo ?? `https://${host}/${project}.git`;
+  const header = `Authorization: Basic ${Buffer.from(`oauth2:${options.token}`).toString('base64')}`;
+  try {
+    execFileSync('git', ['push', '--force', '--quiet', pushTo, `HEAD:refs/heads/${target}`, `${branch}:refs/heads/${source}`], {
+      cwd: repoDir,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.extraHeader', GIT_CONFIG_VALUE_0: header },
+    });
+  } catch (err) {
+    const why = String((err as { stderr?: Buffer }).stderr ?? '').trim().split('\n').pop();
+    return `Couldn't push ${source} and ${target} to ${host}: ${why || 'git push failed'}. Does GITLAB_TOKEN have the api scope?`;
+  }
+
+  const api = `https://${host}/api/v4/projects/${encodeURIComponent(project)}/merge_requests`;
+  const call = options.fetch ?? fetch;
+  const headers = { 'PRIVATE-TOKEN': options.token, 'content-type': 'application/json' };
+  const created = await call(api, { method: 'POST', headers, body: JSON.stringify({ source_branch: source, target_branch: target, title, remove_source_branch: true }) });
+  if (created.ok) {
+    const mr = (await created.json()) as { iid: number; web_url: string };
+    return `Opened merge request !${mr.iid} from ${source} into ${target}: ${mr.web_url}`;
+  }
+  // 409: one is open already, from an earlier click. It shows the new push too.
+  if (created.status === 409) {
+    const open = await call(`${api}?state=opened&source_branch=${encodeURIComponent(source)}&target_branch=${encodeURIComponent(target)}`, { headers });
+    const [mr] = open.ok ? ((await open.json()) as { iid: number; web_url: string }[]) : [];
+    if (mr) return `Merge request !${mr.iid} was already open, now with the latest push: ${mr.web_url}`;
+  }
+  return `Pushed ${source} and ${target}, but ${host} didn't open the merge request (${created.status}). Open it by hand from ${source} into ${target}.`;
+}
+
+// The GitLab project of the remote on that host, for example ai-augmented-software-engineering/lab
+function gitlabProject(repoDir: string, host: string): string | undefined {
+  for (const line of git(repoDir, 'remote', '-v').split('\n')) {
+    const url = line.split(/\s+/)[1] ?? '';
+    const found = url.match(new RegExp(`^(?:https://(?:[^@/]+@)?${host.replace(/\./g, '\\.')}/|git@${host.replace(/\./g, '\\.')}:)(.+?)(?:\\.git)?$`));
+    if (found) return found[1];
+  }
+  return undefined;
+}
+
 // Merge in a task's dialog: rebases the branch onto the one you're on and fast-forwards that, see lib/git.ts.
 // Then removes the loop's worktree and branch. Says what it did, or how to do it by hand.
 export async function mergeIntoYours(repoDir: string, branch: string): Promise<string> {

@@ -133,6 +133,8 @@ dialog label { display: flex; gap: var(--s2); align-items: center; padding: var(
 .actions { display: flex; flex-wrap: wrap; gap: var(--s2); justify-content: flex-end; margin-top: var(--s5); }
 .toast { position: fixed; right: var(--s5); bottom: var(--s5); max-width: 480px; padding: var(--s3) var(--s4); background: var(--raised); border: 1px solid var(--line); border-radius: var(--r); box-shadow: 0 12px 32px rgb(0 0 0 / .3); }
 .toast[hidden] { display: none; }
+.toast { overflow-wrap: anywhere; }
+.toast a { color: var(--run); }
 /* What each part does on the command line, on hover or focus: the command is what you'd type in a terminal */
 .tip { position: fixed; z-index: 10; max-width: 420px; padding: var(--s2) var(--s3); font-size: var(--fs-s); color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: var(--r); box-shadow: 0 12px 32px rgb(0 0 0 / .35); pointer-events: none; }
 .tip[hidden] { display: none; }

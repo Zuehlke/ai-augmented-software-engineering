@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { discardBranch, mergeIntoYours, openDiff } from '../src/web/merge';
+import { createMergeRequest, discardBranch, mergeIntoYours, openDiff } from '../src/web/merge';
 
 // A repository on main with the branch agent/task-5, the way a `flows ralph` loop leaves it
 function repo(conflicting = false): string {
@@ -79,6 +79,42 @@ test('the diff opens in the IDE, one side-by-side diff per file the branch chang
   const pairs = readFileSync(calls, 'utf8').trim().split('\n').map((line) => line.split('|').map((file) => readFileSync(file, 'utf8')));
   assert.deepEqual(pairs, [['one\n', 'two\n'], ['', 'new\n']]);
   assert.match(openDiff(dir, 'agent/task-5', 'no-such-ide'), /^Couldn't open the IDE/);
+});
+
+test('a merge request pushes both branches under demo/ and opens one between them, or finds the open one', async () => {
+  const dir = repo();
+  const remote = mkdtempSync(path.join(os.tmpdir(), 'gitlab-'));
+  run(remote, 'init', '-q', '--bare');
+  run(dir, 'remote', 'add', 'origin', 'https://codehub.zuehlke.com/ai-augmented-software-engineering/lab.git');
+  // A fake GitLab API: the first POST opens !7, the next one finds it open already
+  const calls: { url: string; method: string; body?: Record<string, unknown> }[] = [];
+  const fakeFetch = (async (url: string, init?: RequestInit) => {
+    calls.push({ url, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    const mr = { iid: 7, web_url: 'https://codehub.zuehlke.com/ai-augmented-software-engineering/lab/-/merge_requests/7' };
+    if (init?.method === 'POST') return calls.length === 1 ? Response.json(mr, { status: 201 }) : Response.json({ message: ['exists'] }, { status: 409 });
+    return Response.json([mr]);
+  }) as typeof fetch;
+  const options = { token: 'secret', fetch: fakeFetch, pushTo: remote };
+
+  assert.equal(
+    await createMergeRequest(dir, 'agent/task-5', 'TASK-5 Change a', options),
+    'Opened merge request !7 from demo/agent/task-5 into demo/main: https://codehub.zuehlke.com/ai-augmented-software-engineering/lab/-/merge_requests/7',
+  );
+  assert.equal(run(remote, 'rev-parse', 'demo/main'), run(dir, 'rev-parse', 'main'));
+  assert.equal(run(remote, 'rev-parse', 'demo/agent/task-5'), run(dir, 'rev-parse', 'agent/task-5'));
+  assert.equal(run(remote, 'branch', '--list', 'main'), ''); // never a lab branch itself
+  assert.equal(calls[0].url, 'https://codehub.zuehlke.com/api/v4/projects/ai-augmented-software-engineering%2Flab/merge_requests');
+  assert.deepEqual(calls[0].body, { source_branch: 'demo/agent/task-5', target_branch: 'demo/main', title: 'TASK-5 Change a', remove_source_branch: true });
+
+  assert.match(await createMergeRequest(dir, 'agent/task-5', 'TASK-5 Change a', options), /^Merge request !7 was already open/);
+  assert.match(calls[2].url, /\?state=opened&source_branch=demo%2Fagent%2Ftask-5&target_branch=demo%2Fmain$/);
+  assert.doesNotMatch(run(dir, 'config', '--list'), /extraheader|secret/i); // the token never lands in .git/config
+});
+
+test('a merge request needs a remote on codehub', async () => {
+  const dir = repo();
+  run(dir, 'remote', 'add', 'origin', 'https://github.com/Zuehlke/ai-augmented-software-engineering.git');
+  assert.equal(await createMergeRequest(dir, 'agent/task-5', 'TASK-5', { token: 'secret' }), "This checkout has no remote on codehub.zuehlke.com, so there's nowhere to open a merge request.");
 });
 
 test('throwing a loop away removes its worktree, uncommitted changes and all, and its unmerged branch', () => {

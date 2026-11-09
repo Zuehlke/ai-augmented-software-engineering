@@ -41,10 +41,11 @@ async function act(action) {
 
 let toastTimer;
 function toast(text) {
-  $('toast').textContent = text;
+  // A link in the message, such as a merge request's, opens in a new tab
+  $('toast').innerHTML = esc(text).replace(/https:\/\/[^\s<]+/g, (url) => `<a href="${url}" target="_blank" rel="noopener">${url}</a>`);
   $('toast').hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => ($('toast').hidden = true), 6000);
+  toastTimer = setTimeout(() => ($('toast').hidden = true), /https:\/\//.test(text) ? 15000 : 6000); // a link needs time to click
 }
 
 // Puts the HTML into a part of the page, only when it changed: what has the focus, or is selected, stays
@@ -281,7 +282,10 @@ async function openTask(id) {
   const need = state.needs.find((n) => (n.kind === 'answer' && n.task === id) || ((n.kind === 'failed' || n.kind === 'stuck') && n.workflowId.endsWith(`-${id}`)));
   const buttons = [];
   if (need) buttons.push([ACTION[need.kind], 'you', () => openNeed(need)]);
-  if (t.merge) buttons.push(['Diff in IDE', '', () => act({ kind: 'diff', task: id })], ['Merge into your branch', 'primary', () => act({ kind: 'mergeBranch', task: id })]);
+  if (t.merge) {
+    const show = t.mergeRequest ? ['Create merge request', '', () => act({ kind: 'mergeRequest', task: id })] : ['Diff in IDE', '', () => act({ kind: 'diff', task: id })];
+    buttons.push(show, ['Merge into your branch', 'primary', () => act({ kind: 'mergeBranch', task: id })]);
+  }
   if (t.discard) {
     const confirm = () => openDialog(`Throw away ${id}?`, `<p>Removes its worktree ${esc(t.worktree)} and deletes ${esc(t.branch)}. The next loop on the task starts fresh.</p>`, [['Throw away', 'primary', () => act({ kind: 'discard', task: id })]], "Don't");
     buttons.push(['Throw away', 'you', confirm]);
