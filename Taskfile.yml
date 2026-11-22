@@ -60,9 +60,9 @@ tasks:
     cmds:
       - |
         # Lab 8+: stops this lab's workflows and forgets them, so the next lab starts with an empty flows watch.
-        # Unmerged agent/* branches stay. Nothing to do without the harness, or when Temporal doesn't run.
+        # Unmerged agent/* branches go too, so no lab starts with another's leftovers. Nothing to do without the harness, or when Temporal doesn't run.
         if [ -f .harness/package.json ] && temporal operator cluster health 2> /dev/null | grep -q SERVING; then
-          flows cleanup --forget || true
+          flows cleanup --forget --discard || true
         fi
         PID=$(lsof -ti :8080 || true)
         if [ -n "$PID" ]; then

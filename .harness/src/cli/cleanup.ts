@@ -8,8 +8,9 @@ import { repoDir } from './common';
 
 // Stops every running workflow, removes the agents' worktrees, and deletes their branches once they're merged.
 // An unmerged branch has work on it that isn't anywhere else: it stays, you decide. `forget` also deletes the
-// finished workflows from Temporal, so flows watch starts empty: what `task lab/...` does before it switches labs.
-export async function cleanup(client: Client, forget = false): Promise<number> {
+// finished workflows from Temporal, so flows watch starts empty. `discard` also deletes the unmerged branches, their work
+// with them: what `task lab/...` does before it switches labs, so no lab starts with another's leftovers.
+export async function cleanup(client: Client, forget = false, discard = false): Promise<number> {
   const running: string[] = [];
   for await (const { workflowId } of client.workflow.list({ query: `ExecutionStatus = "Running" AND TaskQueue = "${TASK_QUEUE}"` })) {
     running.push(workflowId);
@@ -41,7 +42,7 @@ export async function cleanup(client: Client, forget = false): Promise<number> {
   const unmerged: string[] = [];
   for (const branch of branches.split('\n').filter(Boolean)) {
     try {
-      execFileSync('git', ['branch', '-d', branch], { cwd: root, stdio: 'ignore' }); // only if it's merged
+      execFileSync('git', ['branch', discard ? '-D' : '-d', branch], { cwd: root, stdio: 'ignore' }); // -d: only if it's merged
     } catch {
       unmerged.push(branch);
     }

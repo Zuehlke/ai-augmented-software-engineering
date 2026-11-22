@@ -46,7 +46,8 @@ const usage = `Usage: flows <command>
   discard <task>      throws a loop's work away: its workflow, worktree and branch, as in flows watch
   cleanup             stops all workflows, removes the worktrees and the merged agent/* branches
                       --forget: also deletes the finished workflows, so flows watch starts empty
-                      (task lab/... does this before it switches labs)
+                      --discard: also deletes the unmerged agent/* branches, their work with them
+                      (task lab/... does both before it switches labs)
 
 Set AGENT=copilot to use GitHub Copilot CLI, the default is Claude Code. In flows watch, the agent menu switches it for what you start next.`;
 
@@ -65,6 +66,7 @@ async function main(): Promise<number> {
       runs: { type: 'string' }, // ralph
       detach: { type: 'boolean' }, // ralph
       forget: { type: 'boolean' }, // cleanup
+      discard: { type: 'boolean' }, // cleanup
       yes: { type: 'boolean' }, // merge
       no: { type: 'boolean' }, // merge
       now: { type: 'boolean' }, // wait
@@ -95,7 +97,7 @@ async function main(): Promise<number> {
     wait: (client) => wait(client, !!flags.now),
     'merge-branch': (client) => onTask(client, 'mergeBranch', args[0]),
     discard: (client) => onTask(client, 'discard', args[0]),
-    cleanup: (client) => cleanup(client, !!flags.forget),
+    cleanup: (client) => cleanup(client, !!flags.forget, !!flags.discard),
   };
   // The same commands under the name of their role or phase
   const aliases: Record<string, string> = { implement: 'ralph', pipeline: 'start', review: 'merge' };

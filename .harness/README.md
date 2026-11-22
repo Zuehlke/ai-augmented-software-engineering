@@ -110,8 +110,8 @@ see `.devcontainer/install-temporal.sh`. `task flows:start` starts Temporal and 
 background, `task flows:stop` stops them, see `.devcontainer/flows-services.sh`. The worker restarts by itself when this code changes, for example when you switch labs. It waits until no
 workflow runs anymore: a running workflow replays its history on the worker's code, and on code that does
 other steps, the replay fails and the workflow is stuck. `flows watch` shows such a workflow as stuck,
-`flows cleanup` ends it. `task lab/...` runs `flows cleanup --forget` before it switches: it stops the
-workflows of the lab you leave and forgets them, so the next lab starts with an empty `flows watch`.
+`flows cleanup` ends it. `task lab/...` runs `flows cleanup --forget --discard` before it switches: it stops the
+workflows of the lab you leave, forgets them and deletes their `agent/*` branches, merged or not, so the next lab starts with an empty `flows watch` and no leftovers.
 
 ## Run it
 

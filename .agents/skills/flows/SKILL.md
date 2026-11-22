@@ -62,5 +62,5 @@ Only send decisions the user has just given in this conversation. Never approve,
 
 ## Cleanup and the user's branch
 
-- `flows cleanup` stops every running workflow and removes the agents' worktrees: only when the user asks for it. It deletes only merged `agent/*` branches, unmerged ones stay. `--forget` also deletes the finished workflows, so `flows watch` starts empty.
+- `flows cleanup` stops every running workflow and removes the agents' worktrees: only when the user asks for it. It deletes only merged `agent/*` branches, unmerged ones stay unless `--discard` is given (it deletes their work). `--forget` also deletes the finished workflows, so `flows watch` starts empty.
 - The pipeline commits its specification, design and tasks onto the branch the user is on. Stopping it doesn't undo those commits, so tell the user about them.
