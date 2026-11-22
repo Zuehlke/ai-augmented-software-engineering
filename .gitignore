@@ -40,3 +40,6 @@ build/
 
 ### Lab worktrees ###
 .harness/worktrees/
+
+### Node ###
+node_modules/
