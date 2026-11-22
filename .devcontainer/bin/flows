@@ -11,7 +11,17 @@ dir="$workspace/.harness"
 stamp="$dir/node_modules/.installed-package-lock.json"
 if ! cmp -s "$dir/package-lock.json" "$stamp"; then
   echo "flows: installing its dependencies..." >&2
-  npm ci --prefix "$dir" --silent --no-audit --no-fund >&2
+  # npm ci removes node_modules/ first, which sometimes fails with ENOTEMPTY on a bind-mounted
+  # workspace (macOS host). So remove it here, with retries, before npm gets to it.
+  for _ in 1 2 3 4 5; do
+    rm -rf "$dir/node_modules" 2> /dev/null || true
+    [ -e "$dir/node_modules" ] || break
+    sleep 2
+  done
+  if ! npm ci --prefix "$dir" --no-audit --no-fund --loglevel=error >&2; then
+    echo "flows: installing the dependencies failed. Remove .harness/node_modules (repeat if it complains), then run flows again" >&2
+    exit 1
+  fi
   cp "$dir/package-lock.json" "$stamp"
 fi
 
