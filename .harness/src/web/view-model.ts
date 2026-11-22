@@ -6,7 +6,7 @@ import { BOXES, boxOf } from '../workflows/map';
 // done: finished. stopped: finished without being done (out of runs, or stopped by `flows cleanup`).
 export type State = 'running' | 'you' | 'failed' | 'done' | 'stopped';
 
-// One Ralph loop: `pipeline-<task>` in the pipeline (Lab 12), `ralph-<task>` on its own (Labs 10, 11)
+// One Ralph loop: `pipeline-<task>` in the pipeline (Lab 13), `ralph-<task>` on its own (Labs 10, 12)
 export interface Loop {
   workflowId: string;
   task: string;

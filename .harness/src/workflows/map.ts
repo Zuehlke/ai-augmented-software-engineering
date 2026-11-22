@@ -1,4 +1,4 @@
-// The pipeline as `flows watch` draws it, the map of the Lab 12 diagram: four stages, each leaving a handoff for the
+// The pipeline as `flows watch` draws it, the map of the Lab 13 diagram: four stages, each leaving a handoff for the
 // next, and the boxes in them, one per role's agent, checkpoint or plain code, in order. A box covers one or more
 // steps. A checkpoint can send its handoff back to an earlier box. Each box also says what it is on the command
 // line: the page shows it when you hover over the box. To change the pipeline's picture, change this table.

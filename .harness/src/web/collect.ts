@@ -191,7 +191,7 @@ export async function collect(client: Client | undefined, repoDir: string): Prom
   snapshot.temporal = true;
   snapshot.worker = await workerRunning(client);
 
-  // A finished pipeline only while it's the newest thing: after it, `flows ralph` loops (Labs 10, 11) take over
+  // A finished pipeline only while it's the newest thing: after it, `flows ralph` loops (Labs 10, 12) take over
   const ralphs = [...latest.values()].filter((e) => e.workflowId.startsWith('ralph-'));
   const newestRalph = Math.max(0, ...ralphs.map((e) => e.startTime.getTime()));
   const found = latest.get('pipeline');

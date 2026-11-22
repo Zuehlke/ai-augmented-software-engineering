@@ -15,8 +15,8 @@ command. The agents use the skills in `.agents/skills/`, the same ones you use y
 | --- | --- |
 | 8 Durable workflows | `flows start "<request>"`, up to the specification it waits for you to approve, or the Research box in `flows watch`: `src/workflows/pipeline.ts` |
 | 10 Ralph loop | `flows ralph <task> [--runs 1]`, `flows answer`, or in `flows watch`: Implement a task starts one run or the loop, Throw away in a task's dialog throws its work away: `src/workflows/ralph.ts`, `src/workflows/phase.ts` |
-| 11 Parallelizing work | `flows ralph <task>` per task, each loop in a worktree of its own, `flows cleanup` |
-| 12 Orchestration | `flows start "<request>"`, `flows approve`, `flows revise`, `flows merge`, `flows cleanup`: `src/workflows/pipeline.ts` |
+| 12 Parallelizing work | `flows ralph <task>` per task, each loop in a worktree of its own, `flows cleanup` |
+| 13 Software factory | `flows start "<request>"`, `flows approve`, `flows revise`, `flows merge`, `flows cleanup`: `src/workflows/pipeline.ts` |
 
 The *Ralph loop* is named after Geoffrey Huntley's technique: the same prompt runs again and again, each
 time in a fresh context, and the files it leaves (`.harness/progress.md`, `.harness/learnings.md`, the
@@ -124,7 +124,7 @@ flows start "<feature request>"  # terminal 2
 ```
 
 `flows watch` serves a page on http://localhost:8234 (in GitHub Codespaces, the Ports tab has it): the pipeline as a
-map, as in the Lab 12 diagram, with the stages, the step each box is at, where you decide, where a checkpoint sends
+map, as in the Lab 13 diagram, with the stages, the step each box is at, where you decide, where a checkpoint sends
 its handoff back and what each stage leaves; the loops and the worker's output below it. Blue is what runs, purple is what waits for you: a judge's question,
 the specification and the plan approval, the merge decision. You answer or decide right there, as `flows answer`,
 `flows start`, `flows approve`, `flows revise` and `flows merge` do. `flows status` shows the same in the terminal.
