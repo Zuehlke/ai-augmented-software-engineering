@@ -36,19 +36,24 @@ tasks:
       - mvn spotless:check
 
   flows:start:
-    desc: "Start Temporal and the flows worker in the background (Lab 8+)"
+    desc: "Start Temporal and the flows worker in the background"
     cmds:
       - bash .devcontainer/flows-services.sh start
       - 'echo "Temporal and the worker run. Temporal UI: http://localhost:8233. What they do: task flows:watch, the worker output: flows logs"'
     silent: true
 
   flows:watch:
-    desc: "Show what runs and what waits for you, in your browser on http://localhost:8234 (Lab 8+, after task flows:start)"
+    desc: "Show what runs and what waits for you, in your browser on http://localhost:8234 (after task flows:start)"
     cmds:
       - flows watch
 
+  flows:cleanup:
+    desc: "Stop all workflows, forget them and delete the agent/* worktrees and branches, merged or not (after task flows:start)"
+    cmds:
+      - flows cleanup --forget --discard
+
   flows:stop:
-    desc: "Stop the flows worker and Temporal (Lab 8+)"
+    desc: "Stop the flows worker and Temporal"
     cmds:
       - bash .devcontainer/flows-services.sh stop
     silent: true
