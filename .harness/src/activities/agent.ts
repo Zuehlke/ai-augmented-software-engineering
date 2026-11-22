@@ -23,8 +23,8 @@ export async function runAgent({ repoDir, workDir = repoDir, agent, mode, model,
   const commands: Record<string, [string, string[]]> = {
     'claude-write': ['claude', ['-p', prompt, ...modelArgs, ...stream, '--dangerously-skip-permissions', '--settings', sandbox]],
     'claude-read': ['claude', ['-p', prompt, ...modelArgs, ...stream, '--tools', 'Read,Grep,Glob', '--strict-mcp-config', '--settings', sandbox]],
-    'copilot-write': ['copilot', ['--experimental', '--sandbox', '--autopilot', '--yolo', ...modelArgs, '-p', prompt]],
-    'copilot-read': ['copilot', ['--experimental', '--sandbox', '--allow-all-tools', '--deny-tool=shell', '--deny-tool=write', '--disable-builtin-mcps', ...modelArgs, '-p', prompt]],
+    'copilot-write': ['copilot', ['--experimental', '--autopilot', '--yolo', ...modelArgs, '-p', prompt]],
+    'copilot-read': ['copilot', ['--experimental', '--allow-all-tools', '--deny-tool=shell', '--deny-tool=write', '--disable-builtin-mcps', ...modelArgs, '-p', prompt]],
   };
   const [command, args] = commands[`${agent}-${mode}`];
   console.log(`[${label()}] == ${step ?? 'agent'}: ${command}`);
